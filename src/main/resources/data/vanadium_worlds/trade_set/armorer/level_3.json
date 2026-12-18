@@ -1,0 +1,9 @@
+{
+  "amount": 1,
+  "trades": [
+    "vanadium_worlds:armorer/sentry_trim",
+    "vanadium_worlds:armorer/vex_trim",
+    "vanadium_worlds:armorer/silence_trim",
+    "vanadium_worlds:armorer/ward_trim"
+  ]
+}

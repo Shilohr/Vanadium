@@ -1,0 +1,7 @@
+{
+  "type": "vanadium_worlds:moon",
+  "generator": {
+    "type": "vanadium_worlds:moon",
+    "biome": "minecraft:the_void"
+  }
+}

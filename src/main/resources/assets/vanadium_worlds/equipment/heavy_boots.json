@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "vanadium_worlds:heavy_boots"
+      }
+    ],
+    "humanoid_baby": [
+      {
+        "texture": "vanadium_worlds:heavy_boots"
+      }
+    ]
+  }
+}

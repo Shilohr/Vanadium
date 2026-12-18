@@ -1,0 +1,21 @@
+# Gradle / Loom
+.gradle/
+build/
+run/
+out/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Secrets
+*token*.txt
+*_backup/
+
+# Local compile-only copies of other mods (not redistributed)
+libs/
+src/test/
+.local-verification/
+docs/*_VERIFICATION.md

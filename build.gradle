@@ -1,0 +1,68 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api.modrinth.com/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/vanadium.classtweaker")
+	splitEnvironmentSourceSets()
+
+	mods {
+		"vanadium_worlds" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Compiled against only. The mod works without them, and their mixins apply only when they are loaded.
+	clientCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
+	clientCompileOnly "maven.modrinth:voxy:${project.voxy_version}"
+	compileOnly "maven.modrinth:voxy-worldgen:${project.voxygen_version}"
+	compileOnly "maven.modrinth:lithostitched:${project.lithostitched_version}"
+	compileOnly "maven.modrinth:chunky:${project.chunky_version}"
+	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
+	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(Jar).configureEach {
+	from('LICENSE', 'NOTICE')
+}

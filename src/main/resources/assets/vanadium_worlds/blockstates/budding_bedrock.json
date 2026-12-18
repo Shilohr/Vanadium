@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "vanadium_worlds:block/budding_bedrock"
+    }
+  }
+}

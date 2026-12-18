@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"package": "dev.vanadium.compat.chunky.mixin",
+	"plugin": "dev.vanadium.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"FabricWorldMixin",
+		"SelectionBuilderMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

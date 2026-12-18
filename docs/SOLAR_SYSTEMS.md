@@ -1,0 +1,178 @@
+# Solar systems
+
+## Creating a system
+
+Open **Customize** on the Vanadium world preset. The unified **Create Solar World**
+workspace opens on the **Starting World**, named **Overworld** by default, with its terrain preview.
+The tree shows the star, planets and their moons. **+ Planet** adds a planet; **+ Moon**
+adds a moon around the selected body. Scroll the tree and click its branch
+symbols to collapse or expand descendants. Arrow keys also navigate the tree.
+
+Additional planets default to **Overworld 2**, **Overworld 3**, and so on. Adding
+moons does not advance planet numbering. Existing names and physical IDs are
+preserved; `home` remains the starting world's internal ID.
+
+Wide windows show the tree, preview and inspector together. On compact windows,
+**Bodies**, **Edit**, **Events** and **World** share the sidebar. Click its active
+tab to hide it and give the preview more room. Use the section arrows in **Edit**:
+
+- **Body:** name, size, rounding, surface gravity and material. The starting world's size is
+  measured in chunks across; other radii are measured in blocks.
+- **Orbit:** distance, position and velocity relative to the parent. Moving
+  a parent carries its children's relative initial conditions. **Circular
+  orbit** estimates an initial tangential velocity; other bodies can perturb it.
+- **Rotation:** rotation period in shared ticks, axial tilt relative to the
+  orbital plane, axis longitude and orientation phase. Zero stops rotation.
+  **Reverse** changes spin direction. **Tidal lock** sets the initial spin and
+  orientation appropriate to the current orbit. Phase measures a body-fixed
+  meridian around the spin axis and wraps at 360°; stopped bodies use the orbital
+  pole as their reference. Changing only the period retains orientation.
+- **Terrain** (starting world): noise/flat generation, deepslate/core depths,
+  and the three flat-layer blocks. The pickaxe toggles the preview's cutaway;
+  its handles also adjust layer depths. **Size & rounding** opens the shared
+  Body settings.
+- **Climate** and **Face biomes** (starting world): climate pattern, temperature,
+  humidity, land/ocean balance and surface-biome choices per face. **Allow all**
+  clears the selected face's restriction.
+- **Generation** (starting world): pre-generation and extra item sources.
+  Pre-generation is available through 128 chunks across; larger worlds generate
+  chunks as explored.
+
+Other planets and moons expose their supported material, body and motion
+properties. Close-up Body and other-body Terrain views use a rounded surface mesh
+with the procedural body's height and water level. This is an approximate surface
+preview. Terrain status describes sampling; the solar forecast has its own progress.
+A failed terrain job exposes **Retry Preview** under World → Seed.
+
+**World** holds the seed, **Climate & search presets**, and clearly labeled
+biome/structure **seed-search requirements**. Requirements find matching seeds;
+face-biome selections control generation. Presets replace the starting world's
+climate, face biomes and search requirements. Search runs when you request it.
+Seed-search history uses its own arrow buttons. Changing the new-world seed also
+reseeds every body's procedural terrain, preserving stable IDs, names and motion.
+Changing terrain or requirements stops an active search; request Search again
+for the new settings. **Reset Climate & Search** restores default climate and
+face-biome choices and clears search requirements.
+
+Scroll over the inspector, use its arrows, or focus an inspector control and use Page Up/Down to reach additional
+fields and tools. Bounded angles and rounding have sliders beside their precise
+numeric inputs. The starting world's diameter and rounding use whole numbers compatible with
+the terrain settings. Its edge rounding is at least 2 blocks, at most 96 blocks,
+and strictly smaller than its radius.
+
+Pending text survives switching bodies, tabs, views and window sizes. An asterisk
+marks an edited body. **Apply All** (Ctrl+Enter) validates every pending field and
+commits them together. Changed solar starting conditions restart prediction at tick zero; a
+validation with no solar change retains the forecast. Invalid input remains
+available for correction; the inspector opens the first invalid field.
+**Done** also applies all pending fields before returning the configuration to
+world creation. **Reset Fields** discards only the selected body's unapplied
+text. **Cancel** or Escape discards the entire editor session.
+
+**Undo/Redo** (Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z) tracks configuration changes,
+including terrain, seed, requirements, presets, adding/removing bodies and
+material/orbit/rotation tools. Undo first
+discards pending text; Redo can restore it. Configuration history is separate
+from forecast rewind. Undo/Redo that changes solar starting conditions also restarts
+the forecast. Tools apply valid pending edits before making their change.
+
+Drag the preview to orbit the camera, Shift+drag to pan, scroll to zoom, and
+click a body to select it. **Focus** centers the selected body; **Fit System**
+fits the current system. With the preview focused, arrows orbit, Shift+arrows
+pan, +/- zoom, F focuses and Home fits. Each view retains its camera through
+navigation and resizing. **System**, **Terrain**, **Body** and **Sky** choose the
+view; compact layouts use one cycling view selector. In Sky, **Face** and **Site**
+move the observer over the selected body's rounded surface.
+
+**Grid** toggles a Sun-centered reference plane aligned with the default orbital
+plane. Minor spacing adapts to zoom, every fifth line is major, and distant lines
+fade. Labels use blocks and orbital-plane U/V coordinates, not the inspector's
+parent-relative Cartesian X/Y/Z. **Top View** looks normal to that plane with U
+right and V up, retaining zoom and pan.
+
+Playback, **Start**, the timeline and impact navigation operate on the forecast.
+Its cursor follows playback; the blue rail shows how much prediction is available.
+Orange impact markers open the **Events** inspector and seek to that event.
+Hover event entries for full source names and energy accounting. Left/Right on
+the timeline step through time, Home rewinds, and End seeks to the available end.
+Space toggles playback with the preview or timeline focused. The 1/10/100-day
+forecast scale uses **24,000 shared ticks per day**, not a body's solar day.
+Scrubbing never changes configured starting conditions. Terrain always previews
+starting generation settings; switching to it pauses the forecast display and
+retains its cursor.
+
+**Done** returns the shared terrain, seed and solar draft directly to Minecraft's
+world-creation screen. A new world completed through this workspace selects
+dynamic simulation. Existing worlds without a draft retain their analytic system.
+
+## Clock and travel
+
+One simulation drives both the editor forecast and live body positions and
+orientations. Body-local daylight follows the actual sun direction, including
+axial tilt, spin direction and eclipses. The body preview's solar-day readout is
+an instantaneous estimate; inclined and eccentric systems need not have a
+constant solar-day length.
+
+The existing shared clock's pause and rate controls apply. Forward jumps
+integrate intervening substeps and collisions; large jumps can take several
+server ticks to finish. While catching up, the clock waits. Sleeping rests
+the player without skipping orbital time.
+
+Setting the clock backwards changes its label, not physical history. There
+is no destructive live-rewind command: reversing impacts requires restoration
+of the corresponding complete world save, including players and dimensions.
+The editor can rewind exactly from its prediction checkpoints.
+
+Use `/celestial` to list current physical IDs and `/celestial body <id>` to
+find a safe daylight landing. Creative flight also transfers between bodies
+as their local gravity becomes dominant.
+
+## Collisions and persistence
+
+Physical IDs are independent of terrain containers. An impact records its
+source states and descendants before new terrain is exposed. Retired source
+terrain remains available for inheritance. Surviving voxels, block-entity
+contents, players, beds, loaded entities and archived entity passenger trees
+follow the stored lineage. Non-player entity transfers have their own
+copy-on-write receipts and replay deduplication.
+
+The simulation and impact journal are in `vanadium/solar-state.json` inside
+the world; entity receipts are in `vanadium/entity-transfers/`. Additional
+terrain uses `dimensions/vanadium_worlds/body/<physical-id>/`. The starting world's original
+terrain stays in the overworld container. Surface caches and weather belong
+to each dimension. Keep these files together when copying or restoring saves.
+
+Old Vanadium/Cubism saves retain their terrain IDs and analytic orbits;
+opening them does not opt them into destructive collision simulation.
+
+## Physical and rendering model
+
+This is a deterministic reduced model in blocks and shared ticks, with
+`G = 1` and masses expressed as gravitational parameters. It uses adaptive
+kick-drift-kick integration, mutual gravity, rounded-cube contact,
+equilibrium-tide damping, strength/binding thresholds, mergers, hit-and-run
+outcomes, fragmentation, spin breakup and tidal disruption. Impact accounting
+includes mass, composition, linear/angular momentum, rotational energy,
+self-binding, external gravitational potential and heat. Unresolved material
+remains in massive debris bodies.
+
+It is not a hydrodynamic or planetary-material solver. Material strengths,
+binding coefficients and the largest-remnant/ejecta laws are game-scale
+approximations inspired by [Leinhardt & Stewart's collision regimes](https://arxiv.org/abs/1106.6084).
+Terrain uses deterministic, mass-weighted voxel partitions and integer
+translations; overlapping/crushed crust is reduced to remnant material.
+Vanilla states that cannot represent sideways blocks keep a representable
+orientation. Interiors, fluids, thermal chemistry and detailed shock waves
+are not continuum simulations.
+
+The editor allows 32 initial bodies and the live simulation retains up to
+128 massive bodies. Accretion at the resolution limit retains mass. A bound,
+tidally and rotationally stable fragment is classified as a moon after 512
+shared ticks. Its orbit is always integrated, rather than constrained to its
+tree parent.
+
+Native rendering draws all bodies. Adaptive terrain detail is retained for
+the eight most visually significant landable bodies. Photon uses the nearest
+atmosphere and the selected secondary body, plus the 16 most significant
+additional bodies for distant depth, eclipses and off-screen reflections.
+Pack interfaces with one moon light use the strongest angular reflector.

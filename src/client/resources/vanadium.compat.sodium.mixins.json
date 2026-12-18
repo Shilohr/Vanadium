@@ -1,0 +1,20 @@
+{
+	"required": true,
+	"package": "dev.vanadium.client.compat.sodium.mixin",
+	"plugin": "dev.vanadium.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ChunkBuilderMeshingTaskMixin",
+		"ChunkTrackerMixin",
+		"DefaultChunkRendererMixin",
+		"LevelSliceMixin",
+		"RenderSectionManagerMixin",
+		"ShaderChunkRendererMixin",
+		"ShaderManagerMixin",
+		"SodiumWorldRendererMixin",
+		"ViewportAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -1,0 +1,20 @@
+{
+	"required": true,
+	"package": "dev.vanadium.client.compat.iris.mixin",
+	"plugin": "dev.vanadium.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"IrisCelestialUniformsMixin",
+		"IrisCrossingMatrixMixin",
+		"IrisCrossingPositionMixin",
+		"IrisExtendedShaderMixin",
+		"FaceProgramLifetimeMixin",
+		"IrisIncludeGraphMixin",
+		"IrisShadowMatricesMixin",
+		"IrisShaderPackMixin",
+		"IrisShadowRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

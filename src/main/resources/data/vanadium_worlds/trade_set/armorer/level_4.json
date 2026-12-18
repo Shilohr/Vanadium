@@ -1,0 +1,9 @@
+{
+  "amount": 1,
+  "trades": [
+    "vanadium_worlds:armorer/wayfinder_trim",
+    "vanadium_worlds:armorer/raiser_trim",
+    "vanadium_worlds:armorer/shaper_trim",
+    "vanadium_worlds:armorer/host_trim"
+  ]
+}

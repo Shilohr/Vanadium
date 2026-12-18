@@ -1,0 +1,83 @@
+{
+	"schemaVersion": 1,
+	"id": "vanadium_worlds",
+	"version": "${version}",
+	"name": "Vanadium",
+	"description": "Create and explore cube-planet solar systems with face-relative gravity, regional weather, orbital motion and persistent impacts.",
+	"authors": [
+		"Shiloh Robinson",
+		"Coolpick (original Cubism)"
+	],
+	"contact": {
+		"homepage": "https://github.com/Shilohr/Vanadium",
+		"sources": "https://github.com/Shilohr/Vanadium",
+		"issues": "https://github.com/Shilohr/Vanadium/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/vanadium_worlds/icon.png",
+	"environment": "*",
+	"accessWidener": "vanadium.classtweaker",
+	"entrypoints": {
+		"main": [
+			"dev.vanadium.VanadiumMod"
+		],
+		"client": [
+			"dev.vanadium.client.VanadiumClient"
+		]
+	},
+	"mixins": [
+		"vanadium.mixins.json",
+		"vanadium.compat.voxyworldgenv3.mixins.json",
+		"vanadium.compat.lithostitched.mixins.json",
+		"vanadium.compat.chunky.mixins.json",
+		{
+			"config": "vanadium.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "vanadium.compat.sodium.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "vanadium.compat.iris.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "vanadium.compat.voxy.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "vanadium.compat.entityculling.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "vanadium.compat.xaerominimap.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "vanadium.compat.xaeroworldmap.mixins.json",
+			"environment": "client"
+		}
+	],
+	"custom": {
+		"lithium:options": {
+			"mixin.entity.collisions.movement": false,
+			"mixin.entity.collisions.intersection": false,
+			"mixin.minimal_nonvanilla.collisions.empty_space": false,
+			"mixin.experimental.entity.block_caching.block_support": false,
+			"mixin.block.hopper": false,
+			"mixin.block.redstone_wire": false,
+			"mixin.util.inventory_comparator_tracking": false,
+			"mixin.world.tick_scheduler": false
+		}
+	},
+	"breaks": {
+		"cubism": "*"
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

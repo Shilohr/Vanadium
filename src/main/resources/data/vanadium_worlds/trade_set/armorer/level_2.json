@@ -1,0 +1,9 @@
+{
+  "amount": 1,
+  "trades": [
+    "vanadium_worlds:armorer/coast_trim",
+    "vanadium_worlds:armorer/tide_trim",
+    "vanadium_worlds:armorer/dune_trim",
+    "vanadium_worlds:armorer/wild_trim"
+  ]
+}

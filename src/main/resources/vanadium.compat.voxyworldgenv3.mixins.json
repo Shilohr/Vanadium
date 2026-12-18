@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "dev.vanadium.compat.voxyworldgenv3.mixin",
+	"plugin": "dev.vanadium.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"EngineManagerMixin",
+		"TargetMixin",
+		"TicketEngineMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

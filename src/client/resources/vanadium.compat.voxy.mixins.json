@@ -1,0 +1,23 @@
+{
+	"required": true,
+	"package": "dev.vanadium.client.compat.voxy.mixin",
+	"plugin": "dev.vanadium.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"VoxyBoundStoreMixin",
+		"VoxyIngestMixin",
+		"VoxyLightMapHelperMixin",
+		"VoxyPipelineMixin",
+		"VoxyPreviousMatrixMixin",
+		"VoxyReadyColumnsMixin",
+		"VoxyRenderDistanceTrackerAccessor",
+		"VoxyRenderSystemMixin",
+		"VoxySectionManagerMixin",
+		"VoxySectionRendererMixin",
+		"VoxyShaderLoaderMixin",
+		"VoxyViewportSelectorMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

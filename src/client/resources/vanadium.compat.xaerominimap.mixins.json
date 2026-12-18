@@ -1,0 +1,15 @@
+{
+	"required": true,
+	"package": "dev.vanadium.client.compat.xaerominimap.mixin",
+	"plugin": "dev.vanadium.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"EntityUtilsMixin",
+		"WaypointTeleportMixin",
+		"WaypointWorldRendererMixin",
+		"WaypointWorldRenderReaderMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

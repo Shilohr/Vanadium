@@ -1,0 +1,7 @@
+{
+  "amount": 1,
+  "trades": [
+    "vanadium_worlds:armorer/flow_trim",
+    "vanadium_worlds:armorer/bolt_trim"
+  ]
+}
