@@ -62,6 +62,13 @@ final class SolarEditorState {
 	String value(String id, Field field) {
 		return pending.getOrDefault(id, Map.of()).getOrDefault(field, original(definition, id, field));
 	}
+	String bodyLabel(String id) {
+		String name = value(id, Field.NAME);
+		if (!id.equals("home")) return name;
+		String overworld = text("starting_world").getString();
+		if (name.isBlank()) return overworld;
+		return name.strip().equalsIgnoreCase(overworld) ? name : name + " · " + overworld;
+	}
 	void edit(String id, Field field, String value) {
 		if (value.equals(value(id, field))) return;
 		redo.clear();

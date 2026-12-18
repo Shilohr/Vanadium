@@ -18,8 +18,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.core.Direction;
@@ -59,6 +59,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Locale;
@@ -175,9 +176,17 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	private Set<Holder<Biome>> caveBiomes = Set.of();
 	private IconToggle compass;
 	private IconToggle layers;
-	private int worldPage;
+	private enum WorldPage { SEED, TERRAIN, CLIMATE, SIZE, FACES, GENERATION, BIOMES, STRUCTURES }
+	private WorldPage worldPage = WorldPage.SEED;
+	private static final int CONTENT = TOP + 20;
+	private static final List<SolarEditorState.Field> SIZE_FIELDS = List.of(SolarEditorState.Field.SIZE, SolarEditorState.Field.ROUNDING);
+	private @Nullable Preset lastPreset;
+	private @Nullable Button presetButton;
+	private @Nullable Component searchOutcome;
+	private Component pregenSummary = Component.empty();
+	private int searchHeading;
 	private boolean restoring;
-	private final Map<net.minecraft.client.gui.components.AbstractWidget, Component> captions = new java.util.LinkedHashMap<>();
+	private final Map<AbstractWidget, Component> captions = new LinkedHashMap<>();
 	private boolean searching;
 	/** The biome that the cube highlights, which the player picked with its mark in the list. */
 	private @Nullable Holder<Biome> highlighted;
@@ -228,7 +237,6 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.heights = LevelHeightAccessor.create(dimension.minY(), dimension.height());
 		this.biomeSource = (MultiNoiseBiomeSource) generator.getBiomeSource();
 		this.structureCandidates = CubeStructureMap.candidates(this.structureSets, this.biomeSource);
-		// An empty seed field gives the world the random seed that the options already hold.
 		String text = parent.getUiState().getSeed();
 		// A seed that fits the box, so that the player can read and type it. The random seed of the options does not.
 		this.seed = seed;
@@ -237,7 +245,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.settings = this.settings.withDiameterChunks((int) Math.round(home.radius() / 8)).withEdgeRounding((int) home.rounding());
 		editor.initializeWorld(worldDraft());
 		overview.view(SolarOverviewWidget.View.TERRAIN);
-		page = 3;
+		panel = Panel.WORLD;
 	}
 
 	private static SystemDefinition initialSystem(WorldCreationContext context, long seed) {
@@ -254,6 +262,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	@Override protected void init() {
 		ensureTerrainWidgets();
 		captions.clear();
+		presetButton = null;
 		super.init();
 		refresh();
 	}
@@ -327,19 +336,16 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 			@Override
 			public void setFocused(boolean focused) {
 				super.setFocused(focused);
-				if (!focused) {
-					CustomizeVanadiumScreen.this.loadTypedSeed();
-					CustomizeVanadiumScreen.this.remember(CustomizeVanadiumScreen.this.seedText);
-				}
+				if (!focused) loadTypedSeed();
 			}
 		};
 		this.seedBox.setMaxLength(64);
 		this.seedBox.setValue(this.seedText);
 		this.seedBox.setResponder(this::onSeedTyped);
-		this.backButton = Button.builder(Component.literal("<"), button -> this.step(-1))
+		this.backButton = Button.builder(Component.literal("‹"), button -> this.step(-1))
 			.tooltip(Tooltip.create(Component.translatable("vanadium_worlds.customize.history.back")))
 			.build();
-		this.forwardButton = Button.builder(Component.literal(">"), button -> this.step(1))
+		this.forwardButton = Button.builder(Component.literal("›"), button -> this.step(1))
 			.tooltip(Tooltip.create(Component.translatable("vanadium_worlds.customize.history.forward")))
 			.build();
 		if (this.history.isEmpty()) {
@@ -368,18 +374,27 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		}
 		this.refreshSearchButton();
 		this.refreshHistoryButtons();
+		this.refreshPresetButton();
 	}
 
 	@Override protected boolean hasWorld() { return true; }
-	@Override protected int[] pages() { return selected.equals("home") ? new int[] {0, 3, 4, 6, 1, 2, 5} : super.pages(); }
+
+	@Override protected Component headerSummary() {
+		return panel == Panel.WORLD ? worldText("summary", effectiveSeedText(), settings.diameterChunks())
+			: worldText("system_summary", editor.definition().bodies().size());
+	}
 
 	@Override protected boolean buildTerrainPreview(int x, int y, int width, int height) {
 		if (!terrainView() || !selected.equals("home")) return false;
 		int size = Math.max(20, Math.min(width, height));
 		preview.setRectangle(size, size, x + (width - size) / 2, y + (height - size) / 2);
 		addRenderableWidget(preview);
-		compass.setPosition(x + 2, y + 2);
-		layers.setPosition(x + width - 22, y + 2);
+		int toolbarY = panel == Panel.WORLD ? NAV : y + 2;
+		boolean named = panel == Panel.WORLD && width >= 340;
+		compass.showLabel(named);
+		layers.showLabel(named);
+		compass.setPosition(x + 2, toolbarY);
+		layers.setPosition(x + width - layers.getWidth() - 2, toolbarY);
 		addRenderableWidget(compass);
 		addRenderableWidget(layers);
 		return true;
@@ -391,7 +406,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		return true;
 	}
 
-	private <T extends net.minecraft.client.gui.components.AbstractWidget> T setting(T widget, int index, Component label) {
+	private <T extends AbstractWidget> T setting(T widget, int index, Component label) {
 		if (index < fieldOffset || index >= fieldOffset + fieldRows) return widget;
 		widget.setRectangle(panelWidth - 8, 18, panelX + 4, fieldTop + (index - fieldOffset) * ROW + 11);
 		widget.visible = true;
@@ -405,53 +420,54 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		return setting(widget, index, Component.empty());
 	}
 
-	@Override protected boolean buildExtraProperties() {
-		if (page < 3 || !selected.equals("home")) return false;
-		if (page == 6) {
-			button(panelX, fieldTop, panelWidth / 2 - 2, Component.translatable("vanadium_worlds.customize.face." + editedFace.getSerializedName()), () -> {
+	private void buildSettings() {
+		if (worldPage == WorldPage.FACES) {
+			button(panelX + 4, CONTENT, panelWidth / 2 - 6, Component.translatable("vanadium_worlds.customize.face." + editedFace.getSerializedName()), () -> {
 				configureFace(SeamLayout.FACES[(SeamLayout.indexOf(editedFace) + 1) % 6]); rebuild();
 			}, "face_biomes.help");
-			button(panelX + panelWidth / 2 + 2, fieldTop, panelWidth / 2 - 2, worldText("all_biomes"), () -> {
+			button(panelX + panelWidth / 2 + 2, CONTENT, panelWidth / 2 - 6, worldText("all_biomes"), () -> {
 				editedBiomes.clear(); storeFaceBiomes(); rebuild();
 			}, "face_biomes.help");
-			faceBiomeList.updateSizeAndPosition(panelWidth, Math.max(30, mainBottom - fieldTop - 24), panelX, fieldTop + 22);
-			addRenderableWidget(faceBiomeList);
-			return true;
+			buildList(faceBiomeList, CONTENT + 22, mainBottom);
+			return;
 		}
-		fieldCount = page == 3 ? (settings.flat().isPresent() ? 7 : 4) : page == 4 ? 5 : 2;
-		fieldOffset = Math.clamp(fieldOffset, 0, Math.max(0, fieldCount - fieldRows));
-		if (page == 3) {
+		if (worldPage == WorldPage.SIZE) {
+			beginRows(CONTENT, SIZE_FIELDS.size(), worldText("size_and_rounding"));
+			buildFields(SIZE_FIELDS);
+		} else if (worldPage == WorldPage.TERRAIN) {
+			beginRows(CONTENT, settings.flat().isPresent() ? 6 : 3, worldText("layers"));
 			setting(terrainButton, 0, worldText("terrain_mode"));
 			int[] depths = settings.layerDepths();
 			int max = Math.min(CubePlanetMath.MAX_CRUST_DEPTH, CubePlanetMath.getRadiusBlocks(settings.diameterChunks()) - 1);
 			setting(depthSlider(false, 1, max - 1, depths[0]), 1, worldText("deepslate_depth"));
 			setting(depthSlider(true, 2, max, depths[1]), 2, worldText("core_depth"));
-			settingButton(3, worldText("size_and_rounding"), () -> { page = 0; fieldOffset = 0; rebuild(); }, "size.help");
 			if (settings.flat().isPresent()) for (int i = 0; i < bandButtons.length; i++)
-				setting(bandButtons[i], 4 + i, Component.translatable("vanadium_worlds.customize.flat.band." + i));
-		} else if (page == 4) {
+				setting(bandButtons[i], 3 + i, Component.translatable("vanadium_worlds.customize.flat.band." + i));
+		} else if (worldPage == WorldPage.CLIMATE) {
+			beginRows(CONTENT, 5, worldText("climate"));
 			setting(climateButton, 0, worldText("climate_pattern"));
 			setting(temperatureSlider, 1, worldText("temperature"));
 			setting(humiditySlider, 2, worldText("humidity"));
 			setting(landSlider, 3, worldText("land"));
-			settingButton(4, worldText("face_biomes"), () -> editFace(editedFace), "face_biomes.help");
+			presetButton = settingButton(4, worldText("presets"), this::openPresets, "presets_scope");
 		} else {
+			beginRows(CONTENT, 2, worldText("generation"));
 			var pregen = settingButton(0, Component.translatable("vanadium_worlds.customize.pregen." + settings.pregen().getSerializedName()), () -> {
 				var values = CubeSettings.Pregen.values();
 				settings = settings.withPregen(values[(settings.pregen().ordinal() + 1) % values.length]); refresh(); rebuild();
 			}, "pregen.help");
 			captions.put(pregen, Component.translatable("vanadium_worlds.customize.pregen"));
 			pregen.active = CubePregen.supports(settings);
-			pregen.setTooltip(Tooltip.create(!pregen.active ? worldText("pregen.unavailable", CubePregen.MAX_DIAMETER_CHUNKS)
+			pregenSummary = !pregen.active ? worldText("pregen.unavailable", CubePregen.MAX_DIAMETER_CHUNKS)
 				: Component.translatable(settings.pregen() == CubeSettings.Pregen.OFF ? "vanadium_worlds.customize.pregen.none"
-					: "vanadium_worlds.customize.pregen.columns", CubePregen.count(settings))));
+					: "vanadium_worlds.customize.pregen.columns", CubePregen.count(settings));
+			pregen.setTooltip(Tooltip.create(pregenSummary));
 			if (!pregen.active) pregen.setMessage(worldText("pregen.disabled"));
 			var sources = settingButton(1, CommonComponents.optionStatus(settings.extraItemSources()), () -> {
 				settings = settings.withExtraItemSources(!settings.extraItemSources()); refresh(); rebuild();
 			}, "sources.help");
 			captions.put(sources, Component.translatable("vanadium_worlds.customize.extra_item_sources"));
 		}
-		return true;
 	}
 
 	private AbstractSliderButton depthSlider(boolean core, int min, int max, int initial) {
@@ -481,45 +497,141 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		}
 	}
 
-	@Override protected void buildWorld() {
-		int w = panelWidth / 3;
-		for (int i = 0; i < 3; i++) {
-			int target = i;
-			tab(panelX + i * w, TOP, w - 2, worldText("world_page." + i), worldPage == i, () -> {
-				beforeAction(); worldPage = target; rebuild();
-			});
-		}
-		if (worldPage == 0) {
-			seedBox.setRectangle(panelWidth - 8, 18, panelX + 4, TOP + 32);
-			addRenderableWidget(seedBox);
-			int y = TOP + 54;
-			backButton.setRectangle(22, 18, panelX + 4, y); addRenderableWidget(backButton);
-			forwardButton.setRectangle(22, 18, panelX + 28, y); addRenderableWidget(forwardButton);
-			searchButton.setRectangle(panelWidth - 56, 18, panelX + 52, y); addRenderableWidget(searchButton);
-			button(panelX + 4, y + 22, panelWidth - 8, worldText("presets"), () ->
-				openChild(new PresetScreen(this, PRESETS, currentPreset(), this::usePreset)), "presets.help");
-		} else {
-			var list = worldPage == 1 ? biomeList : structureList;
-			list.updateSizeAndPosition(panelWidth, Math.max(30, mainBottom - TOP - 39), panelX, TOP + 37);
-			addRenderableWidget(list);
+	private boolean requirementsPage() {
+		return worldPage == WorldPage.BIOMES || worldPage == WorldPage.STRUCTURES;
+	}
+
+	private void section(WorldPage target) {
+		beforeAction();
+		fieldOffset = 0;
+		worldPage = target;
+		rebuild();
+	}
+
+	private void worldTabs(int y, WorldPage first, WorldPage second, WorldPage third) {
+		int w = (panelWidth - 10) / 3;
+		int x = panelX;
+		for (WorldPage target : List.of(first, second, third)) {
+			int span = target == third ? panelX + panelWidth - x : w - 2;
+			var key = target.name().toLowerCase(Locale.ROOT);
+			var label = target == WorldPage.SEED && requirementsPage() ? worldText("back_seed") : worldText("tab." + key);
+			addRenderableWidget(new EditorTab(x, y, span, label, target == worldPage, () -> section(target), worldText("tab." + key + ".help")));
+			x += w;
 		}
 	}
 
-	@Override protected void drawExtraProperties(GuiGraphicsExtractor g) {
-		if (page < 3) return;
+	@Override protected void buildWorld() {
+		int previewWidth = panelX - GAP * 2;
+		int hintHeight = previewWidth >= 258 && height >= 300 ? 16 : 0;
+		buildTerrainPreview(GAP, TOP, previewWidth, mainBottom - TOP - hintHeight);
+		if (requirementsPage()) {
+			worldTabs(NAV, WorldPage.SEED, WorldPage.BIOMES, WorldPage.STRUCTURES);
+			buildList(worldPage == WorldPage.BIOMES ? biomeList : structureList, TOP, mainBottom - 38);
+			buildSearch(mainBottom - 34, false);
+		} else {
+			worldTabs(NAV, WorldPage.SEED, WorldPage.TERRAIN, WorldPage.CLIMATE);
+			worldTabs(NAV + 20, WorldPage.SIZE, WorldPage.FACES, WorldPage.GENERATION);
+			if (worldPage == WorldPage.SEED) buildSeed();
+			else buildSettings();
+		}
+	}
+
+	private void buildList(FilterList<?> list, int y, int bottom) {
+		var filter = list.filterBox();
+		filter.setRectangle(panelWidth - 32, 18, panelX + 4, y);
+		addRenderableWidget(filter);
+		button(panelX + panelWidth - 24, y, 20, Component.literal("×"), () -> filter.setValue(""), "clear_filter.help");
+		list.updateSizeAndPosition(panelWidth, bottom - y - 22, panelX, y + 22);
+		addRenderableWidget(list);
+	}
+
+	private void buildSeed() {
+		int x = panelX + 4, w = panelWidth - 8;
+		int gap = Math.clamp((mainBottom - CONTENT - 111) / 7, 2, 7);
+		int y = CONTENT + 12;
+		backButton.setRectangle(18, 18, x, y);
+		seedBox.setRectangle(w - 42, 18, x + 21, y);
+		forwardButton.setRectangle(18, 18, x + w - 18, y);
+		addRenderableWidget(backButton);
+		addRenderableWidget(seedBox);
+		addRenderableWidget(forwardButton);
+		y += 18 + gap;
+		button(x, y, w / 2 - 2, worldText("random"), this::randomSeed, "random.help");
+		button(x + w / 2 + 2, y, w / 2 - 2, worldText("copy"), this::copySeed, "copy.help");
+		y += 18 + gap;
+		presetButton = button(x, y, w, worldText("presets"), this::openPresets, "presets.help");
+		buildSearch(y + 18 + 2 * gap, true);
+	}
+
+	private void buildSearch(int y, boolean showFilters) {
+		searchHeading = y;
+		int x = panelX + 4, w = panelWidth - 8;
+		y += 12;
+		if (showFilters) {
+			Component structures = structuresOff() ? Component.translatable("vanadium_worlds.customize.structures.off")
+				: worldText("structure_count", requiredStructures.size());
+			int right = Math.clamp(font.width(structures) + 10, (w - 4) / 2, w - 78);
+			button(x, y, w - 4 - right, worldText("biome_count", requiredBiomes.size()), () -> section(WorldPage.BIOMES), "requirements.help");
+			button(x + w - right, y, right, structures, () -> section(WorldPage.STRUCTURES),
+				structuresOff() ? "structures_off.help" : "requirements.help");
+			y += height >= 280 ? 22 : 20;
+		}
+		searchButton.setRectangle(w, 18, x, y);
+		addRenderableWidget(searchButton);
+	}
+
+	private void openPresets() {
+		openChild(new PresetScreen(this, PRESETS, displayedPreset(), this::usePreset));
+	}
+
+	private Preset displayedPreset() {
+		Preset current = currentPreset();
+		if (lastPreset != null && !lastPreset.name().getString().isBlank() && lastPreset.matches(current)) return lastPreset;
+		return PRESETS.stream().filter(p -> p.matches(current)).findFirst().orElse(current);
+	}
+
+	private void refreshPresetButton() {
+		if (presetButton == null) return;
+		Preset match = displayedPreset();
+		Component name = match.name();
+		if (name.getString().isBlank()) name = worldText("custom");
+		else if (PRESETS.getFirst().matches(match) && name.getString().equals(PRESETS.getFirst().name().getString())) name = worldText("default");
+		Component label = worldText("preset_name", name);
+		presetButton.setMessage(font.width(label) > panelWidth - 16 ? worldText("presets") : label);
+		presetButton.setTooltip(Tooltip.create(label.copy().append("\n").append(worldText("presets_scope"))));
+	}
+
+	@Override protected void drawWorld(GuiGraphicsExtractor g) {
+		int center = panelX / 2;
+		int space = panelX - 20 - Math.max(compass.getWidth(), layers.getWidth()) * 2;
+		String blocks = worldText("blocks", settings.diameterChunks() * 16).getString();
+		String body = clipped(space < 115 ? blocks : editor.bodyLabel("home") + " · " + blocks, space);
+		g.text(font, body, center - font.width(body) / 2, NAV + 6, 0xffbee3ee, false);
+		if (panelX - GAP * 2 >= 258 && height >= 300) {
+			Component hint = worldText(layers.on() ? "layers_hint" : compass.on() ? "preview_hint" : "labels_hint");
+			g.text(font, clipped(hint.getString(), panelX - GAP * 2), GAP + 2, mainBottom - 12, 0xff93b3cb, false);
+		}
 		for (var entry : captions.entrySet()) {
 			if (!children().contains(entry.getKey())) continue;
 			g.text(font, clipped(entry.getValue().getString(), panelWidth - 8), panelX + 4, entry.getKey().getY() - 11, 0xffaac4d8, false);
 		}
+		if (worldPage == WorldPage.SEED)
+			g.text(font, worldText("seed"), panelX + 4, CONTENT + 1, 0xff8ddad9, false);
+		if (worldPage == WorldPage.SEED || requirementsPage()) {
+			g.text(font, clipped(searchStatus().getString(), panelWidth - 8), panelX + 4, searchHeading,
+				samplingFailure != null ? 0xffff958a : searching ? 0xffffd88b : 0xff8ddad9, false);
+		}
+		if (worldPage == WorldPage.SEED) description(g, searchButton.getBottom() + 8, worldText("presets_scope"));
+		if (worldPage == WorldPage.SIZE) description(g, fieldTop + 2 * ROW, worldText("size.help"));
+		if (worldPage == WorldPage.GENERATION) description(g, fieldTop + 2 * ROW, pregenSummary);
 	}
-	@Override protected void drawWorld(GuiGraphicsExtractor g) {
-		g.text(font, clipped(worldText(worldPage == 0 ? "seed" : "requirements").getString(), panelWidth - 8), panelX + 4, TOP + 21, 0xffaac4d8, false);
-		if (worldPage == 0 && mainBottom > TOP + 112) {
-			int y = TOP + 102;
-			for (var line : font.split(worldText("presets_scope"), panelWidth - 8)) {
-				if (y + 9 >= mainBottom) break;
-				g.text(font, line, panelX + 4, y, 0xff8fafc6, false); y += 11;
-			}
+
+	private void description(GuiGraphicsExtractor g, int y, Component message) {
+		var lines = font.split(message, panelWidth - 8);
+		if (y + lines.size() * 11 > mainBottom) return;
+		for (var line : lines) {
+			g.text(font, line, panelX + 4, y, 0xff9db9cd, false);
+			y += 11;
 		}
 	}
 
@@ -529,20 +641,30 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 	private void recordWorld() {
 		if (restoring) return;
-		if (typedPending) loadTypedSeed();
+		if (typedPending) { loadTypedSeed(); return; }
 		var previous = editor.definition();
 		editor.world(worldDraft());
 		if (previous != editor.definition()) resetPrediction();
 	}
 	@Override protected void beforeAction() {
-		loadTypedSeed(); recordWorld();
+		clearNotice(); recordWorld();
 	}
+	@Override protected boolean pendingSeed() { return typedPending; }
 	@Override protected void configurationChanged() {
-		restoring = true;
 		var world = editor.world();
+		// A solar-only change should not discard a search in the other tab.
+		if (world.equals(worldDraft())) return;
+		restoring = true;
 		settings = world.settings(); seed = world.seed(); seedText = world.seedText();
-		typedPending = false; task.incrementAndGet(); searching = false;
+		typedPending = false; task.incrementAndGet(); searching = false; samplingFailure = null;
 		settingSeedText = true; seedBox.setValue(seedText); settingSeedText = false;
+		// Keep the seed arrows aligned with the seed restored by shared Undo/Redo.
+		String restored = effectiveSeedText();
+		if (!history.get(historyAt).equals(restored)) {
+			int index = history.lastIndexOf(restored);
+			if (index >= 0) historyAt = index;
+			else remember(restored);
+		}
 		requiredBiomes.clear();
 		biomeSource.possibleBiomes().stream().filter(b -> b.unwrapKey().map(k -> world.biomes().contains(k.identifier())).orElse(false)).forEach(requiredBiomes::add);
 		requiredStructures.clear();
@@ -558,8 +680,12 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 
 	@Override protected Component terrainStatus() {
 		if (!selected.equals("home")) return super.terrainStatus();
-		return worldText(samplingFailure != null ? "preview.failed" : searching ? "preview.searching"
-			: found == null || foundSeed != seed || !sameMap(settings, foundSettings) ? "preview.loading" : "preview.ready");
+		if (samplingFailure != null) return worldText("preview.failed");
+		if (searching) return worldText("preview.searching", searchStatus());
+		if (typedPending || found == null || foundSeed != seed || !sameMap(settings, foundSettings))
+			return worldText(found == null ? "preview.loading" : "preview.updating");
+		return width < 553 ? worldText("summary", effectiveSeedText(), settings.diameterChunks())
+			: worldText("preview.ready");
 	}
 
 	@Override public Component getNarrationMessage() {
@@ -572,22 +698,23 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		if (this.typedPending && --this.typingPause <= 0) {
 			this.loadTypedSeed();
 		}
-		if (this.searching) {
-			this.refreshSearchButton();
-		}
 	}
 
 	private void onSeedTyped(String text) {
 		if (this.settingSeedText) {
 			return;
 		}
+		clearNotice();
 		this.seedText = text;
 		this.samplingFailure = null;
+		this.searchOutcome = null;
 		this.task.incrementAndGet();
 		this.searching = false;
 		this.typedPending = true;
 		this.typingPause = TYPING_PAUSE_TICKS;
 		this.refreshSearchButton();
+		this.refreshHistoryButtons();
+		updateButtons();
 	}
 
 	/** Loads the seed that the player typed, now instead of after the pause. */
@@ -597,9 +724,34 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		}
 		this.typedPending = false;
 		this.seed = WorldOptions.parseSeed(this.seedText).orElseGet(WorldOptions::randomSeed);
-		this.remember(this.seedText.isBlank() ? Long.toString(this.seed) : this.seedText);
+		this.remember(effectiveSeedText());
+		this.refreshHistoryButtons();
 		recordWorld();
 		this.sample();
+	}
+
+	private void randomSeed() {
+		clearNotice();
+		loadTypedSeed();
+		task.incrementAndGet();
+		searching = false;
+		searchOutcome = null;
+		long next;
+		do { next = ThreadLocalRandom.current().nextInt(SEARCH_SEED_BOUND); } while (next == seed);
+		showSeed(next);
+		sample();
+		refreshSearchButton();
+	}
+
+	private void copySeed() {
+		loadTypedSeed();
+		minecraft.keyboardHandler.setClipboard(effectiveSeedText());
+		inform(worldText("copied"));
+	}
+
+	/** A blank field has already resolved to a random seed. Copy, history and Done must agree. */
+	private String effectiveSeedText() {
+		return seedText.isBlank() ? Long.toString(seed) : seedText;
 	}
 
 	/** The filters and the climate on the screen, as a preset without a name. */
@@ -615,6 +767,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 
 	private void usePreset(Preset preset) {
 		// A preset replaces the whole climate: what it does not set goes back to the default.
+		this.lastPreset = preset;
 		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity).withLand(preset.land)
 			.withClimate(preset.climate).withFaceBiomes(preset.faceBiomes);
 		this.configureFace(this.editedFace);
@@ -630,7 +783,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		}
 		this.task.incrementAndGet(); this.searching = false;
 		clearRates(); refresh();
-		inform(worldText("preset_applied"));
+		inform(worldText(structuresOff() && !requiredStructures.isEmpty() ? "preset_structures_off" : "preset_applied"));
 	}
 
 	/** Makes the seed the newest entry of the history, and drops the entries after the one that shows. */
@@ -650,11 +803,12 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 
 	private void step(int direction) {
-		this.typedPending = false;
-		this.remember(this.seedText);
+		clearNotice();
+		loadTypedSeed();
 		this.historyAt = Mth.clamp(this.historyAt + direction, 0, this.history.size() - 1);
 		this.task.incrementAndGet();
 		this.searching = false;
+		this.searchOutcome = null;
 		this.seedText = this.history.get(this.historyAt);
 		this.seed = WorldOptions.parseSeed(this.seedText).orElseGet(WorldOptions::randomSeed);
 		this.settingSeedText = true;
@@ -668,11 +822,12 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 
 	private void refreshHistoryButtons() {
-		this.backButton.active = this.historyAt > 0;
-		this.forwardButton.active = this.historyAt < this.history.size() - 1;
+		this.backButton.active = typedPending || this.historyAt > 0;
+		this.forwardButton.active = !typedPending && this.historyAt < this.history.size() - 1;
 	}
 
 	private void toggleSearch() {
+		clearNotice();
 		if (samplingFailure != null) {
 			samplingFailure = null; sample(); refreshSearchButton();
 		} else if (this.searching) {
@@ -692,7 +847,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	 */
 	private void startSearch() {
 		this.loadTypedSeed();
-		this.remember(this.seedText);
+		this.searchOutcome = null;
 		int id = this.task.incrementAndGet();
 		BooleanSupplier stop = () -> this.task.get() != id;
 		Set<Holder<Biome>> wantedBiomes = Set.copyOf(this.requiredBiomes);
@@ -703,6 +858,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.biomeList.setRates(stats::biomeRate);
 		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate);
 		this.searching = true;
+		this.showFound();
 		this.refreshSearchButton();
 		BooleanSupplier halt = () -> stop.getAsBoolean() || stats.finished().get();
 		for (int i = 0; i < SEARCH_THREADS; i++) {
@@ -764,6 +920,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 					this.searching = false;
 					this.showSeed(seed);
 					this.setFound(result, seed, settings);
+					this.searchOutcome = stats.total() == 0 ? worldText("search.random") : worldText("search.matched", stats.tried().get());
 					this.refreshSearchButton();
 				}
 			});
@@ -789,8 +946,10 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		SearchStats.Best best = stats == null ? null : stats.best().get();
 		if (best != null && best.score() > 0) {
 			this.showSeed(best.seed());
+			this.searchOutcome = worldText("search.stopped_best", best.score(), stats.total());
 			this.sample();
 		} else {
+			this.searchOutcome = worldText("search.stopped");
 			// The search may have cut off the sampling of the shown seed.
 			this.refresh();
 		}
@@ -798,6 +957,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 
 	private void clearRates() {
 		this.stats = null;
+		this.searchOutcome = null;
 		this.biomeList.setRates(null);
 		this.structureList.setRates(null);
 	}
@@ -971,7 +1131,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.biomeList.setHighlighted(this.highlighted);
 		this.faceBiomeList.setHighlighted(this.highlighted);
 		this.preview.setMap(found == null ? null : found.map);
-		this.preview.setPlaceholder(samplingFailure == null ? Component.translatable("vanadium_worlds.customize.preview.loading") : worldText("preview.failed"));
+		this.preview.setPlaceholder(samplingFailure == null ? Component.translatable("vanadium_worlds.customize.preview.loading") : worldText("search.failed"));
 		this.preview.setLoading(samplingFailure == null && !this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
 		int[] depths = this.settings.layerDepths();
 		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
@@ -1001,7 +1161,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.landSlider.show(this.settings.land());
 		int[] depths = settings.layerDepths();
 		for (int i = 0; i < depthSliders.length; i++) if (depthSliders[i] != null) depthSliders[i].show(depths[i]);
-		this.preview.setSelectedFace(page == 6 && panel == Panel.EDIT ? this.editedFace : null);
+		this.preview.setSelectedFace(panel == Panel.WORLD && worldPage == WorldPage.FACES ? this.editedFace : null);
 		FlatLayers flat = this.settings.flat().orElse(null);
 		// A flat cube has no sea for the land setting to move.
 		this.landSlider.active = flat == null;
@@ -1063,9 +1223,11 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	/** Clicking a selected face retains its editing target. Face choices affect surface biomes only. */
 	private void editFace(@Nullable Direction face) {
 		if (face == null) return;
+		enterWorld();
+		worldPage = WorldPage.FACES;
+		fieldOffset = 0;
 		configureFace(face);
-		page = 6; fieldOffset = 0; panel = Panel.EDIT; panelOpen = true;
-		overview.view(SolarOverviewWidget.View.TERRAIN); rebuild();
+		rebuild();
 	}
 
 	private void configureFace(Direction face) {
@@ -1091,20 +1253,24 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.refresh();
 	}
 
-	private void refreshSearchButton() {
+	private Component searchStatus() {
+		if (samplingFailure != null) return worldText("search.failed");
 		SearchStats stats = this.stats;
-		Component label;
-		if (samplingFailure != null) {
-			label = worldText("preview.retry");
-		} else if (!this.searching || stats == null) {
-			label = Component.translatable("vanadium_worlds.customize.search");
-		} else if (stats.total() > 1) {
-			label = Component.translatable("vanadium_worlds.customize.search.progress", Math.max(0, stats.best().get().score()), stats.total(), stats.tried().get());
-		} else {
-			label = Component.translatable("vanadium_worlds.customize.search.stop", stats.tried().get());
+		if (searching && stats != null) {
+			if (stats.finished().get()) return worldText("search.checking");
+			return worldText("search.progress", Math.max(0, stats.best().get().score()), stats.total(), stats.tried().get());
 		}
+		if (searchOutcome != null) return searchOutcome;
+		if (!requirementsPage()) return worldText("search.criteria");
+		return worldText("requirements", requiredBiomes.size(), structuresOff() ? 0 : requiredStructures.size());
+	}
+
+	private void refreshSearchButton() {
+		Component label = samplingFailure != null ? worldText("preview.retry") : searching ? worldText("search.stop")
+			: Component.translatable("vanadium_worlds.customize.search");
 		this.searchButton.setMessage(label);
-		this.searchButton.setTooltip(Tooltip.create(label.copy().append("\n").append(worldText("search.help"))));
+		this.searchButton.setTooltip(Tooltip.create(worldText(
+			samplingFailure != null ? "preview.retry.help" : searching ? "search.stop.help" : "search.help")));
 	}
 
 	private static Component structureName(ResourceKey<StructureSet> key) {
@@ -1120,7 +1286,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 
 	private void applySettings() {
-		this.parent.getUiState().setSeed(this.seedText.isBlank() ? Long.toString(this.seed) : this.seedText);
+		this.parent.getUiState().setSeed(effectiveSeedText());
 		CubeSettings settings = this.settings;
 		this.parent.getUiState().updateDimensions((registryAccess, dimensions) -> {
 			ChunkGenerator old = dimensions.overworld();
@@ -1148,8 +1314,6 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.pinnedFound = null;
 		super.removed();
 	}
-
-	@Override protected boolean scrollProperties() { return page != 6; }
 
 	/** The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. */
 	private record SearchStats(
@@ -1212,6 +1376,11 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 
 		Preset {
 			faceBiomes = Map.copyOf(faceBiomes);
+		}
+
+		boolean matches(Preset other) {
+			return temperature == other.temperature && humidity == other.humidity && land == other.land && climate == other.climate
+				&& biomes.equals(other.biomes) && structures.equals(other.structures) && faceBiomes.equals(other.faceBiomes);
 		}
 
 		static Preset of(String key, Item icon, List<String> biomes, List<String> structures) {

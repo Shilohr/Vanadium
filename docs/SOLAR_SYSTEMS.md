@@ -2,21 +2,29 @@
 
 ## Creating a system
 
-Open **Customize** on the Vanadium world preset. The unified **Create Solar World**
-workspace opens on the **Starting World**, named **Overworld** by default, with its terrain preview.
+Open **Customize** on the Vanadium world preset. The **Overworld** tab opens
+with the terrain preview and seed controls. **Solar System** switches to the
+star, planets, moons and forecast. Both tabs share a single draft. The editor
+remembers the selected solar body and camera when you visit the Overworld.
+If you rename it, the inspector shows both the name and its role, for example
+**Terra · Overworld**.
+
+### Solar System
+
 The tree shows the star, planets and their moons. **+ Planet** adds a planet; **+ Moon**
 adds a moon around the selected body. Scroll the tree and click its branch
 symbols to collapse or expand descendants. Arrow keys also navigate the tree.
 
 Additional planets default to **Overworld 2**, **Overworld 3**, and so on. Adding
 moons does not advance planet numbering. Existing names and physical IDs are
-preserved; `home` remains the starting world's internal ID.
+preserved; `home` remains the Overworld's internal ID.
 
 Wide windows show the tree, preview and inspector together. On compact windows,
-**Bodies**, **Edit**, **Events** and **World** share the sidebar. Click its active
-tab to hide it and give the preview more room. Use the section arrows in **Edit**:
+**Bodies** opens the tree in the sidebar. Select **Body**, **Orbit** or
+**Rotation** to edit the selected object, or **Events** to inspect impacts.
+Click the active inspector tab to give the preview more room.
 
-- **Body:** name, size, rounding, surface gravity and material. The starting world's size is
+- **Body:** name, size, rounding, surface gravity and material. The Overworld's size is
   measured in chunks across; other radii are measured in blocks.
 - **Orbit:** distance, position and velocity relative to the parent. Moving
   a parent carries its children's relative initial conditions. **Circular
@@ -27,36 +35,51 @@ tab to hide it and give the preview more room. Use the section arrows in **Edit*
   orientation appropriate to the current orbit. Phase measures a body-fixed
   meridian around the spin axis and wraps at 360°; stopped bodies use the orbital
   pole as their reference. Changing only the period retains orientation.
-- **Terrain** (starting world): noise/flat generation, deepslate/core depths,
-  and the three flat-layer blocks. The pickaxe toggles the preview's cutaway;
-  its handles also adjust layer depths. **Size & rounding** opens the shared
-  Body settings.
-- **Climate** and **Face biomes** (starting world): climate pattern, temperature,
-  humidity, land/ocean balance and surface-biome choices per face. **Allow all**
+
+### Overworld
+
+- **Seed:** enter a number or name, roll a **Random seed** or **Copy seed**
+  to the clipboard. If the field is blank, Copy uses the resolved random
+  number. The arrows beside the field navigate seed history.
+- **Terrain:** noise/flat generation, deepslate/core depths and the three
+  flat-layer blocks. The pickaxe toggles the preview's cutaway; its handles
+  also adjust layer depths.
+- **Size:** diameter and edge rounding. **Apply All** updates the terrain
+  preview and the same values in the solar **Body** inspector.
+- **Climate** and **Faces:** climate pattern, temperature, humidity,
+  land/ocean balance and surface-biome choices per face. Click a face label
+  on the cube to open that face's list. **Allow all**
   clears the selected face's restriction.
-- **Generation** (starting world): pre-generation and extra item sources.
+- **Generation:** pre-generation and extra item sources.
   Pre-generation is available through 128 chunks across; larger worlds generate
   chunks as explored.
 
 Other planets and moons expose their supported material, body and motion
-properties. Close-up Body and other-body Terrain views use a rounded surface mesh
+properties. **Close-up** and other bodies' **Terrain** views use a rounded surface mesh
 with the procedural body's height and water level. This is an approximate surface
 preview. Terrain status describes sampling; the solar forecast has its own progress.
-A failed terrain job exposes **Retry Preview** under World → Seed.
+A failed terrain job exposes **Retry Preview** under Overworld → Seed.
 
-**World** holds the seed, **Climate & search presets**, and clearly labeled
-biome/structure **seed-search requirements**. Requirements find matching seeds;
-face-biome selections control generation. Presets replace the starting world's
-climate, face biomes and search requirements. Search runs when you request it.
-Seed-search history uses its own arrow buttons. Changing the new-world seed also
+Under **Seed**, open **Biomes** or **Structures** to choose what a seed must
+contain. Filter either list by name; hidden checks still count. Green marks
+highlight biomes or pin structures on the preview. Requirements find matching
+seeds; **Faces** controls generation. Presets in **Seed** and **Climate**
+replace the Overworld's climate, face biomes and search requirements. Select a
+preset or paste a share code to preview its settings. Use **Save** to keep a
+named copy, or **Use Preset** to apply it to this draft.
+**Search** starts only when requested, from Seed or either requirements list.
+**Stop search** keeps the best partial match, or the current seed if nothing
+matched. Changing the new-world seed also
 reseeds every body's procedural terrain, preserving stable IDs, names and motion.
 Changing terrain or requirements stops an active search; request Search again
 for the new settings. **Reset Climate & Search** restores default climate and
 face-biome choices and clears search requirements.
 
+### Editing and preview controls
+
 Scroll over the inspector, use its arrows, or focus an inspector control and use Page Up/Down to reach additional
 fields and tools. Bounded angles and rounding have sliders beside their precise
-numeric inputs. The starting world's diameter and rounding use whole numbers compatible with
+numeric inputs. The Overworld's diameter and rounding use whole numbers compatible with
 the terrain settings. Its edge rounding is at least 2 blocks, at most 96 blocks,
 and strictly smaller than its radius.
 
@@ -80,7 +103,7 @@ Drag the preview to orbit the camera, Shift+drag to pan, scroll to zoom, and
 click a body to select it. **Focus** centers the selected body; **Fit System**
 fits the current system. With the preview focused, arrows orbit, Shift+arrows
 pan, +/- zoom, F focuses and Home fits. Each view retains its camera through
-navigation and resizing. **System**, **Terrain**, **Body** and **Sky** choose the
+navigation and resizing. **System**, **Terrain**, **Close-up** and **Sky** choose the
 view; compact layouts use one cycling view selector. In Sky, **Face** and **Site**
 move the observer over the selected body's rounded surface.
 
@@ -138,8 +161,8 @@ copy-on-write receipts and replay deduplication.
 
 The simulation and impact journal are in `vanadium/solar-state.json` inside
 the world; entity receipts are in `vanadium/entity-transfers/`. Additional
-terrain uses `dimensions/vanadium_worlds/body/<physical-id>/`. The starting world's original
-terrain stays in the overworld container. Surface caches and weather belong
+terrain uses `dimensions/vanadium_worlds/body/<physical-id>/`. The Overworld's
+terrain stays in its original container. Surface caches and weather belong
 to each dimension. Keep these files together when copying or restoring saves.
 
 Old Vanadium/Cubism saves retain their terrain IDs and analytic orbits;

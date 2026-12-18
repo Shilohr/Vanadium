@@ -147,28 +147,31 @@ final class SolarOverviewWidget extends AbstractWidget {
 		}
 		var bounds = new ScreenRectangle(getX(), getY(), width, height);
 		graphics.guiRenderState.addGuiElement(new Geometry(new Matrix3x2f(graphics.pose()), vertices, colors, bounds, bounds));
-		labels(graphics);
-		if (view == View.SYSTEM && grid) gridLabels(graphics);
+		var occupied = labels(graphics);
+		if (view == View.SYSTEM && grid) gridLabels(graphics, occupied);
 		graphics.disableScissor();
 		var font = Minecraft.getInstance().font;
 		if (height > 110) graphics.text(font, font.plainSubstrByWidth(SolarEditorState.text(view == View.SKY ? "sky.hint" : "overview.hint").getString(), width - 10),
 			getX() + 5, getBottom() - 12, 0xff90a8be, false);
 		Component caption = SolarEditorState.text(simulation.ticks() == 0 && simulation.sequence() == 0 ? "overview.initial" : "overview.predicted", SolarEditorState.number(simulation.ticks()));
 		graphics.text(font, font.plainSubstrByWidth(caption.getString(), width - 10), getX() + 5, getY() + 5, 0xffb5cbdc, false);
-		if (view == View.SYSTEM && grid && height > 70) graphics.text(font,
+		if (simulation.body(selected) == null) graphics.text(font,
+			font.plainSubstrByWidth(SolarEditorState.text("overview.retired").getString(), width - 10), getX() + 5, getY() + 17, 0xffffbf8b, false);
+		else if (view == View.SYSTEM && grid && height > 70) graphics.text(font,
 			font.plainSubstrByWidth(SolarEditorState.text("grid.spacing", SolarEditorState.number(gridSpacing)).getString(), width - 10),
 			getX() + 5, getY() + 17, 0xff83a2b4, false);
-		if (view == View.TERRAIN && height > 70) graphics.text(font,
-			font.plainSubstrByWidth(SolarEditorState.text("terrain.material", SolarEditorState.text("material." + focus.definition.material().name().toLowerCase(java.util.Locale.ROOT))).getString(), width - 10),
-			getX() + 5, getY() + 17, 0xffb7cdad, false);
+		if (view == View.TERRAIN && height > 70) {
+			var material = SolarEditorState.text("material." + focus.definition.material().name().toLowerCase(java.util.Locale.ROOT));
+			var surface = SolarEditorState.text("terrain.material", material);
+			graphics.text(font, font.width(surface) > width - 10 ? SolarEditorState.text("material", material) : surface,
+				getX() + 5, getY() + 17, 0xffb7cdad, false);
+		}
 		if (view == View.BODY && simulation.body(selected) != null && height > 110) {
 			double period = solarDay(simulation, focus);
 			Component day = Double.isInfinite(period) ? SolarEditorState.text("solar_day.stationary")
 				: SolarEditorState.text("solar_day", String.format(java.util.Locale.ROOT, "%.0f", period));
 			graphics.text(font, font.plainSubstrByWidth(day.getString(), width - 10), getX() + 5, getY() + 17, 0xffb7cdad, false);
 		}
-		if (simulation.body(selected) == null) graphics.text(font,
-			font.plainSubstrByWidth(SolarEditorState.text("overview.retired").getString(), width - 10), getX() + 5, getY() + 17, 0xffffbf8b, false);
 		if (isFocused()) {
 			graphics.fill(getX(), getY(), getRight(), getY() + 1, 0xff91c9d6);
 			graphics.fill(getX(), getBottom() - 1, getRight(), getBottom(), 0xff91c9d6);
@@ -219,7 +222,7 @@ final class SolarOverviewWidget extends AbstractWidget {
 		}
 	}
 
-	private void gridLabels(GuiGraphicsExtractor g) {
+	private void gridLabels(GuiGraphicsExtractor g, List<Label> occupied) {
 		var font = Minecraft.getInstance().font;
 		for (int axis = 0; axis < 2; axis++) for (int i = -10; i <= 10; i += 5) {
 			if (i == 0 && axis == 1) continue;
@@ -228,13 +231,17 @@ final class SolarOverviewWidget extends AbstractWidget {
 			String label = i == 0 ? "0" : (axis == 0 ? "U " : "V ") + SolarEditorState.number(i * gridSpacing);
 			int x = (int) p.x + 3, y = (int) p.y + 5;
 			if (p.z <= 0 || x < getX() + 3 || x + font.width(label) > getRight() - 3 || y < getY() + 31 || y > getBottom() - 25) continue;
+			var bounds = new Label(x, y, font.width(label), font.lineHeight);
+			if (occupied.stream().anyMatch(bounds::overlaps)) continue;
+			occupied.add(bounds);
 			g.text(font, label, x, y, 0xff748d9e, false);
 		}
 	}
 
-	private void labels(GuiGraphicsExtractor graphics) {
+	private List<Label> labels(GuiGraphicsExtractor graphics) {
 		var font = Minecraft.getInstance().font;
 		var occupied = new ArrayList<Label>();
+		int top = view == View.SYSTEM && (!grid || height <= 70) && simulation.body(selected) != null ? 18 : 30;
 		var entries = new ArrayList<>(markers.entrySet());
 		entries.sort(Comparator.<Map.Entry<String, Point>, Boolean>comparing(e -> !e.getKey().equals(selected)).thenComparing(Map.Entry::getKey));
 		for (var entry : entries) {
@@ -245,7 +252,7 @@ final class SolarOverviewWidget extends AbstractWidget {
 			int[][] candidates = {{7, -5}, {7, 8}, {-w - 7, -5}, {-w / 2, -18}, {-w / 2, 12}};
 			for (var offset : candidates) {
 				var label = new Label((int) point.x + offset[0], (int) point.y + offset[1], w, 12);
-				if (label.x < getX() + 3 || label.x + w > getRight() - 3 || label.y < getY() + (view == View.SYSTEM && !grid ? 18 : 30)
+				if (label.x < getX() + 3 || label.x + w > getRight() - 3 || label.y < getY() + top
 					|| label.y + 12 > getBottom() - (height > 110 ? 15 : 3) || occupied.stream().anyMatch(label::overlaps)) continue;
 				occupied.add(label);
 				graphics.fill(label.x, label.y, label.x + w, label.y + 11, 0xc008101c);
@@ -253,6 +260,7 @@ final class SolarOverviewWidget extends AbstractWidget {
 				break;
 			}
 		}
+		return occupied;
 	}
 
 	private void sky(GuiGraphicsExtractor graphics, OrbitalBody focus, List<Quad> quads) {

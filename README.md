@@ -39,12 +39,12 @@ reports that instead of teleporting.
 
 ## World and solar-system editor
 
-During world creation, choose **Vanadium → Customize**. One workspace opens on
-the starting world, named **Overworld** by default, with its terrain preview. Edit terrain,
-climate, face biomes and generation alongside the body hierarchy, or switch to
-the solar, body and surface-sky previews. **World** contains the seed, presets
-and seed-search requirements. New planets default to **Overworld 2**, **Overworld 3**,
-and so on; moons have separate numbering.
+During world creation, choose **Vanadium → Customize**. **Overworld** opens
+with a terrain preview. Choose a seed or preset, search for biomes and
+structures, and adjust terrain, climate, size, face biomes and generation.
+Switch to **Solar System** to edit bodies and preview their orbits and skies.
+New planets default to **Overworld 2**, **Overworld 3**, and so on; moons
+have separate numbering.
 
 Add planets and moons, edit their sizes, positions, velocities and rotations,
 then play or scrub a gravity-driven forecast with clickable impact events.
