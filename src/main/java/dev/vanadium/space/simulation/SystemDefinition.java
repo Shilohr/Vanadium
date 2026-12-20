@@ -131,7 +131,23 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 
 	public SystemDefinition withHomeSize(int radius, int rounding) {
 		return replace(body("home").withProperties(body("home").name(), radius, rounding,
-			body("home").surfaceGravity(), body("home").material()));
+			body("home").surfaceGravity(), body("home").material())).fitMoonsAfterResize(this);
+	}
+
+	/** Fit after all pending fields have been applied, so the orbit uses the final relative motion and mass. */
+	public SystemDefinition fitMoonsAfterResize(SystemDefinition previous) {
+		var result = this;
+		for (var child : bodies) {
+			if (child.kind() != BodyDefinition.Kind.MOON || child.parent().isEmpty()) continue;
+			var parent = result.body(child.parent());
+			if (parent.kind() == BodyDefinition.Kind.STAR) continue;
+			var old = previous.body(parent.id());
+			if (parent.radius() <= old.radius() && parent.outerRadius() <= old.outerRadius()) continue;
+			var moon = result.body(child.id());
+			if (!MoonOrbits.clears(parent, moon))
+				result = result.relocate(MoonOrbits.fit(parent, moon, result.bodies));
+		}
+		return result;
 	}
 
 	/** Creation-only reseeding retains each stable body's deterministic offset and all physical edits. */

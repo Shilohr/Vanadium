@@ -15,7 +15,8 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     float footprint = max(length(dFdx(cubePosition)), length(dFdy(cubePosition)));
-    if (TextureMat[3].w < 0.0 && distance(cubePosition, TextureMat[3].xyz) < -TextureMat[3].w) discard;
+    float range = distance(cubePosition, TextureMat[3].xyz);
+    if (range < abs(TextureMat[3].w)) discard;
     float inner = max(1.0, ColorModulator.x - ColorModulator.w);
     vec3 normal = normalize(cubePosition - clamp(cubePosition, -inner, inner));
     // The day and night of the planet follow the smooth normal. The normal of the face under the pixel, from the
@@ -25,8 +26,7 @@ void main() {
     vec3 faceNormal = normalize(cross(dFdx(cubePosition), dFdy(cubePosition)));
     faceNormal *= -sign(dot(faceNormal, view));
     vec3 albedo = vertexColor.rgb;
-    cdSurface(albedo, faceNormal, cubePosition, vertexColor.a, ColorModulator.x,
-        distance(cubePosition, TextureMat[3].xyz), footprint);
+    cdSurface(albedo, faceNormal, cubePosition, vertexColor.a, ColorModulator.x, range, footprint);
     vec3 sun = normalize(ModelOffset);
     float planetDay = smoothstep(-0.02, 0.15, dot(normal, sun));
     float faceDay = max(0.0, dot(faceNormal, sun));

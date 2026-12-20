@@ -131,7 +131,7 @@ public final class CubeTime {
 		return point == null ? ticks : localTicks(level, point, ticks);
 	}
 
-	private static Vec3 surfaceNormal(TerrainPoint point) {
+	public static Vec3 surfaceNormal(TerrainPoint point) {
 		double inner = Math.max(1, point.layout().radius - EDGE_BLEND);
 		var p = point.local();
 		var n = new Vec3(beyond(p.x, inner), beyond(p.y, inner), beyond(p.z, inner));

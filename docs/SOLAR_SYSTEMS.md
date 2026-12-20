@@ -35,6 +35,10 @@ Click the active inspector tab to give the preview more room.
 - **Orbit:** distance, position and velocity relative to the parent. Moving
   a parent carries its children's relative initial conditions. **Circular
   orbit** estimates an initial tangential velocity; other bodies can perturb it.
+  When a parent grows, the editor checks each moon's closest approach. If
+  the orbit would enter the enlarged travel envelope, the editor moves the
+  moon outward as needed and sets a circular velocity in its orbital plane.
+  Undo restores the size and orbits together.
 - **Rotation:** rotation period in shared ticks, axial tilt relative to the
   orbital plane, axis longitude and orientation phase. Zero stops rotation.
   **Reverse** changes spin direction. **Tidal lock** sets the initial spin and
@@ -164,6 +168,12 @@ The editor can rewind exactly from its prediction checkpoints.
 Use `/celestial` to list current physical IDs and `/celestial body <id>` to
 find a safe daylight landing. Creative flight also transfers between bodies
 as their local gravity becomes dominant.
+
+`/celestial moon` targets the original Moon. On older saves where the Moon
+started too close to the Overworld and still lacks clearance, this command
+repairs its orbit once before looking for a landing. The Moon keeps its
+terrain, size, name and seed. A normal eclipse can still prevent a daylight
+landing; try again when the Sun is visible.
 
 ## Collisions and persistence
 

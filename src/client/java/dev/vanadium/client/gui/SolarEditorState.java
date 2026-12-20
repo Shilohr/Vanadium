@@ -179,7 +179,7 @@ final class SolarEditorState {
 			catch (IllegalArgumentException error) { problems.add(new Problem(body.id(), Field.SIZE, text("error.values"))); }
 		}
 		if (!problems.isEmpty()) return false;
-		try { next = action.apply(next); }
+		try { next = action.apply(next.fitMoonsAfterResize(definition)); }
 		catch (IllegalArgumentException error) {
 			problems.add(new Problem("", null, text("error.action")));
 			return false;

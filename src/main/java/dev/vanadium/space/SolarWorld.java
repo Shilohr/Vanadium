@@ -72,6 +72,7 @@ public final class SolarWorld {
 	private double lastClock, requested;
 	private long applied;
 	private boolean unverifiedSources;
+	private boolean moonOrbitRepaired;
 
 	private SolarWorld(MinecraftServer server, SystemDefinition initial) {
 		this.server = server;
@@ -84,6 +85,7 @@ public final class SolarWorld {
 				lastClock = root.get("clock").getAsDouble();
 				requested = root.get("requested").getAsDouble();
 				applied = root.get("applied").getAsLong();
+				moonOrbitRepaired = root.has("moon_orbit_repaired") && root.get("moon_orbit_repaired").getAsBoolean();
 				var saved = root.getAsJsonObject("simulation");
 				var repaired = PendingImpactIds.repair(saved, applied);
 				simulation = SimulationJson.simulation(saved.toString());
@@ -517,6 +519,15 @@ public final class SolarWorld {
 		ServerPlayNetworking.send(player, payload());
 	}
 
+	/** Publish the new motion and its one-time marker together, before looking for a landing. */
+	boolean repairMoonOrbit() {
+		if (moonOrbitRepaired || unverifiedSources || !simulation.repairMoonOrbit()) return false;
+		moonOrbitRepaired = true;
+		save();
+		broadcast();
+		return true;
+	}
+
 	private void broadcast() {
 		var players = server.getPlayerList().getPlayers();
 		if (players.isEmpty()) return;
@@ -531,6 +542,7 @@ public final class SolarWorld {
 		root.addProperty("clock", lastClock);
 		root.addProperty("requested", requested);
 		root.addProperty("applied", applied);
+		if (moonOrbitRepaired) root.addProperty("moon_orbit_repaired", true);
 		root.add("terrain_clocks", terrain.clocks());
 		root.add("simulation", SimulationJson.json(simulation));
 		try {
