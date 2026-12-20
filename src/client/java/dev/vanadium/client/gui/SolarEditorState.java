@@ -3,6 +3,7 @@ package dev.vanadium.client.gui;
 import dev.vanadium.space.CelestialSystem;
 import dev.vanadium.space.simulation.BodyDefinition;
 import dev.vanadium.space.simulation.SystemDefinition;
+import dev.vanadium.worldgen.CubeSettings;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3d;
@@ -25,14 +26,20 @@ final class SolarEditorState {
 		final int page;
 		Field(int page) { this.page = page; }
 		String key() { return name().toLowerCase(java.util.Locale.ROOT); }
-		Component label(boolean home) { return text("field." + (this == SIZE && home ? "diameter" : key())); }
+		Component label(boolean cube) { return text("field." + (this == SIZE && cube ? "diameter" : key())); }
 	}
 	record Problem(String body, Field field, Component message) {}
-	private record Snapshot(SystemDefinition definition, Map<String, Map<Field, String>> pending, WorldDraft world) {}
+	/** An ID can be reused after removal. Only Undo/Redo brings back the same editor session. */
+	static final class WorldKey {}
+	private record Slot(WorldKey key, WorldDraft draft) {
+		Slot(WorldDraft draft) { this(new WorldKey(), draft); }
+		Slot sync(BodyDefinition body) { return new Slot(key, draft.sync(body)); }
+	}
+	private record Snapshot(SystemDefinition definition, Map<String, Map<Field, String>> pending, Map<String, Slot> worlds) {}
 	private record Redo(Snapshot snapshot, boolean discardedText) {}
 	private static final int HISTORY_LIMIT = 100;
 	private SystemDefinition definition;
-	private WorldDraft world;
+	private final Map<String, Slot> worlds = new LinkedHashMap<>();
 	private final Map<String, Map<Field, String>> pending = new LinkedHashMap<>();
 	private final ArrayDeque<Snapshot> undo = new ArrayDeque<>();
 	private final ArrayDeque<Redo> redo = new ArrayDeque<>();
@@ -40,13 +47,46 @@ final class SolarEditorState {
 
 	SolarEditorState(SystemDefinition definition) { this.definition = definition; }
 	SystemDefinition definition() { return definition; }
-	WorldDraft world() { return world; }
-	void initializeWorld(WorldDraft world) { this.world = world; }
-	void world(WorldDraft next) {
-		if (next.equals(world)) return;
+	boolean hasWorld(String id) { return worlds.containsKey(id); }
+	boolean cubeSize(String id) { return id.equals("home") || hasWorld(id); }
+	WorldKey worldKey(String id) { return worlds.get(id).key(); }
+	WorldDraft world(String id) { return worlds.get(id).draft(); }
+	void initializeWorlds(WorldDraft home, Map<String, CubeSettings> planets) {
+		worlds.put("home", new Slot(home));
+		for (var body : definition.bodies()) {
+			var settings = planets.get(body.id());
+			if (settings != null && body.kind() == BodyDefinition.Kind.PLANET && !body.id().equals("home"))
+				worlds.put(body.id(), new Slot(WorldDraft.planet(settings, body)));
+		}
+	}
+	Map<String, CubeSettings> planetSettings() {
+		var planets = new LinkedHashMap<String, CubeSettings>();
+		worlds.forEach((id, slot) -> { if (!id.equals("home")) planets.put(id, slot.draft().settings()); });
+		return Map.copyOf(planets);
+	}
+	void world(String id, WorldDraft next) {
+		var slot = worlds.get(id);
+		if (next.equals(slot.draft())) return;
 		push(undo, snapshot()); redo.clear();
-		if (world != null && next.seed() != world.seed()) definition = definition.withSeed(next.seed());
-		world = next;
+		if (next.seed() != slot.draft().seed()) {
+			if (id.equals("home")) {
+				definition = definition.withSeed(next.seed());
+				worlds.replaceAll((key, other) -> other.sync(definition.body(key)));
+			} else definition = definition.replace(definition.body(id).withSeed(next.seed()));
+		}
+		worlds.put(id, new Slot(slot.key(), next));
+	}
+	private void reconcileWorlds(SystemDefinition next) {
+		if (worlds.isEmpty()) return;
+		worlds.keySet().removeIf(id -> next.bodies().stream().noneMatch(b -> b.id().equals(id)));
+		for (var body : next.bodies()) {
+			if (body.kind() != BodyDefinition.Kind.PLANET) continue;
+			var world = worlds.get(body.id());
+			if (world != null) worlds.put(body.id(), world.sync(body));
+			// Reopening a legacy system must not silently convert existing procedural bodies.
+			else if (definition.bodies().stream().noneMatch(b -> b.id().equals(body.id())))
+				worlds.put(body.id(), new Slot(WorldDraft.planet(CubeSettings.DEFAULT, body)));
+		}
 	}
 	List<Problem> problems() { return List.copyOf(problems); }
 	boolean dirty() { return !pending.isEmpty(); }
@@ -82,7 +122,7 @@ final class SolarEditorState {
 		problems.removeIf(problem -> problem.body.equals(id) && problem.field == field);
 	}
 
-	private static String original(SystemDefinition system, String id, Field field) {
+	private String original(SystemDefinition system, String id, Field field) {
 		var b = system.body(id);
 		Vec3 origin = b.parent().isEmpty() ? Vec3.ZERO : system.body(b.parent()).position();
 		Vec3 velocity = b.parent().isEmpty() ? Vec3.ZERO : system.body(b.parent()).velocity();
@@ -93,7 +133,7 @@ final class SolarEditorState {
 		Vec3 axis = angular == 0 ? pole : CelestialSystem.rotate(b.orientation(), CelestialSystem.unit(spin));
 		if (field == Field.NAME) return b.name();
 		return number(switch (field) {
-			case SIZE -> id.equals("home") ? b.radius() / 8 : b.radius();
+			case SIZE -> cubeSize(id) ? b.radius() / 8 : b.radius();
 			case ROUNDING -> b.rounding();
 			case GRAVITY -> b.surfaceGravity();
 			case DISTANCE -> p.length();
@@ -121,10 +161,10 @@ final class SolarEditorState {
 		double radius = definition.body(id).radius();
 		try {
 			double size = Double.parseDouble(value(id, Field.SIZE).strip());
-			if (Double.isFinite(size) && size >= (id.equals("home") ? 7 : 3))
-				radius = id.equals("home") ? size * 8 : size;
+			if (Double.isFinite(size) && size >= (cubeSize(id) ? 7 : 3))
+				radius = cubeSize(id) ? size * 8 : size;
 		} catch (NumberFormatException ignored) {}
-		return id.equals("home") ? homeRoundingMaximum(radius) : radius;
+		return cubeSize(id) ? homeRoundingMaximum(radius) : radius;
 	}
 
 	/** Validate every pending body, in parent order; commit once or leave everything intact. */
@@ -145,14 +185,10 @@ final class SolarEditorState {
 			return false;
 		}
 		if (!next.equals(definition)) {
-			push(undo, new Snapshot(definition, Map.of(), world));
+			push(undo, new Snapshot(definition, Map.of(), Map.copyOf(worlds)));
 			redo.clear();
+			reconcileWorlds(next);
 			definition = next;
-			if (world != null) {
-				var home = next.body("home");
-				world = world.withSettings(world.settings().withDiameterChunks((int) Math.round(home.radius() / 8))
-					.withEdgeRounding((int) home.rounding()));
-			}
 		}
 		pending.clear();
 		return true;
@@ -163,12 +199,13 @@ final class SolarEditorState {
 		String name = value(id, Field.NAME);
 		if (name.isBlank()) fail(id, Field.NAME, "error.name");
 		double size = numeric(id, Field.SIZE);
-		double min = id.equals("home") ? 7 : 3, max = b.kind() == BodyDefinition.Kind.STAR ? 1e12 : id.equals("home") ? 62500 : 500000;
-		if (size < min || size > max || id.equals("home") && size != Math.rint(size))
-			fail(id, Field.SIZE, id.equals("home") ? "error.diameter" : "error.range", number(min), number(max));
-		double radius = id.equals("home") ? size * 8 : size;
+		boolean cube = cubeSize(id);
+		double min = cube ? 7 : 3, max = b.kind() == BodyDefinition.Kind.STAR ? 1e12 : cube ? 62500 : 500000;
+		if (size < min || size > max || cube && size != Math.rint(size))
+			fail(id, Field.SIZE, cube ? "error.diameter" : "error.range", number(min), number(max));
+		double radius = cube ? size * 8 : size;
 		double rounding = numeric(id, Field.ROUNDING);
-		if (id.equals("home") && (rounding < 2 || rounding > homeRoundingMaximum(radius) || rounding != Math.rint(rounding)))
+		if (cube && (rounding < 2 || rounding > homeRoundingMaximum(radius) || rounding != Math.rint(rounding)))
 			fail(id, Field.ROUNDING, "error.home_rounding", number(homeRoundingMaximum(radius)));
 		if (rounding < 0 || rounding > radius) fail(id, Field.ROUNDING, "error.range", "0", number(radius));
 		double gravity = numeric(id, Field.GRAVITY);
@@ -257,11 +294,12 @@ final class SolarEditorState {
 	private Snapshot snapshot() {
 		var copy = new LinkedHashMap<String, Map<Field, String>>();
 		pending.forEach((id, edits) -> copy.put(id, Map.copyOf(edits)));
-		return new Snapshot(definition, copy, world);
+		return new Snapshot(definition, copy, Map.copyOf(worlds));
 	}
 	private void restore(Snapshot snapshot) {
 		definition = snapshot.definition;
-		world = snapshot.world;
+		worlds.clear();
+		worlds.putAll(snapshot.worlds);
 		pending.clear();
 		snapshot.pending.forEach((id, edits) -> {
 			var copy = new EnumMap<Field, String>(Field.class); copy.putAll(edits); pending.put(id, copy);

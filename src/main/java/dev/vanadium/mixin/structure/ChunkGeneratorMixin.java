@@ -43,9 +43,11 @@ public abstract class ChunkGeneratorMixin {
 			((SeamRandomState) (Object) randomState).vanadium$enableSeams(layout);
 		} else if ((Object) this instanceof NoiseBasedChunkGenerator generator && generator.generatorSettings().is(VanadiumMod.SEAM_SETTINGS)) {
 			CubeSettings settings = CubeSettings.of(generator);
-			CubePlanetMath.setEdgeRounding(settings.edgeRounding());
-			SeamLayout layout = SeamLayout.of(settings);
-			((CubeSettings.Holder) (Object) generator).vanadium$setLayout(layout);
+			var holder = (CubeSettings.Holder) (Object) generator;
+			var planet = holder.vanadium$planet();
+			if (planet == null) CubePlanetMath.setEdgeRounding(settings.edgeRounding());
+			SeamLayout layout = planet == null ? SeamLayout.of(settings) : SeamLayout.planet(settings, planet);
+			holder.vanadium$setLayout(layout);
 			SeamRandomState.setUp(randomState, settings, layout, generator.generatorSettings().value(), generator.getBiomeSource());
 		}
 	}

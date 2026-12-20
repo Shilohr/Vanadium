@@ -2,6 +2,7 @@ package dev.vanadium.space;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.vanadium.VanadiumMod;
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.migration.DurableFiles;
 import dev.vanadium.mixin.space.MinecraftServerAccessor;
@@ -15,6 +16,8 @@ import dev.vanadium.terrain.TerrainStorage;
 import dev.vanadium.terrain.TerrainAddress.Cell;
 import dev.vanadium.terrain.TerrainFace;
 import dev.vanadium.terrain.TerrainResolver;
+import dev.vanadium.worldgen.CubeClimate;
+import dev.vanadium.worldgen.CubeSettings;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -29,9 +32,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.DerivedLevelData;
@@ -124,6 +130,30 @@ public final class SolarWorld {
 			Identifier.fromNamespaceAndPath("vanadium_worlds", "body/" + body));
 	}
 
+	/** Mount saved cube worlds before pre-generation. Bodies without entries are mounted
+	 * by the simulation at server start using their original procedural generator. */
+	public static void mountPlanets(MinecraftServer server) {
+		var initial = draft(server.overworld());
+		if (initial == null) return;
+		var home = (NoiseBasedChunkGenerator) server.overworld().getChunkSource().getGenerator();
+		var worlds = ((CubeSettings.Holder) (Object) home).vanadium$planetWorlds();
+		for (var body : initial.bodies()) {
+			var settings = worlds.get(body.id());
+			if (settings == null) continue;
+			var key = dimension(body.id());
+			if (server.getLevel(key) != null) throw new IllegalStateException("Duplicate planet dimension: " + key);
+			// SeamRandomState installs mutable climate rules. Never share the Overworld's biome source.
+			var parameters = ((CubeClimate.Source) home.getBiomeSource()).vanadium$parameters();
+			var generator = new NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromList(parameters), home.generatorSettings());
+			var holder = (CubeSettings.Holder) (Object) generator;
+			holder.vanadium$setSettings(settings);
+			holder.vanadium$setPlanet(body);
+			var type = server.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE)
+				.getOrThrow(VanadiumMod.cubeOverworldType(settings.columnMinY()));
+			mount(server, key, new LevelStem(type, generator), BiomeManager.obfuscateSeed(body.seed()));
+		}
+	}
+
 	public ServerLevel ensureLevel(String id) {
 		ServerLevel existing = server.getLevel(dimension(id));
 		if (existing != null) return existing;
@@ -187,10 +217,10 @@ public final class SolarWorld {
 		var type = (body.atmosphere() ? server.overworld() : server.getLevel(CelestialWorld.MOON)).dimensionTypeRegistration();
 		var generator = new BodyChunkGenerator(biome, body, key == dimension(id) ? java.util.Optional.empty() : java.util.Optional.of(key));
 		generator.attach(this);
-		return mount(key, new LevelStem(type, generator), body.seed());
+		return mount(server, key, new LevelStem(type, generator), body.seed());
 	}
 
-	private ServerLevel mount(ResourceKey<Level> key, LevelStem stem, long seed) {
+	private static ServerLevel mount(MinecraftServer server, ResourceKey<Level> key, LevelStem stem, long seed) {
 		var access = (MinecraftServerAccessor) server;
 		var level = new ServerLevel(server, access.vanadium$executor(), access.vanadium$storage(),
 			new DerivedLevelData(server.getWorldData(), server.getWorldData().overworldData()),
@@ -205,7 +235,7 @@ public final class SolarWorld {
 		var existing = server.getLevel(REFUGE);
 		if (existing != null) return existing;
 		var flat = server.registryAccess().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT);
-		return mount(REFUGE, flat.value().overworld().orElseThrow(), server.overworld().getSeed());
+		return mount(server, REFUGE, flat.value().overworld().orElseThrow(), server.overworld().getSeed());
 	}
 
 	private RespawnData refugeSpawn(RespawnData source) {

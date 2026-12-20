@@ -17,11 +17,13 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 /**
  * The trades, gifts and drops that give a finite cube the items that its structures may not generate. The setting
- * belongs to the overworld generator, so every dimension reads it there.
+ * belongs to each configured planet. Other dimensions use the Overworld setting.
  */
 public final class ExtraItemSources {
 	/** True in a cube world that has the setting on. Other worlds keep vanilla loot. */
 	public static boolean enabled(ServerLevel level) {
+		if (level.getChunkSource().getGenerator() instanceof CubeSettings.Holder holder && holder.vanadium$planet() != null)
+			return CubeSettings.of(level.getChunkSource().getGenerator()).extraItemSources();
 		return CubeSettings.of(level.getServer().overworld().getChunkSource().getGenerator()).extraItemSources();
 	}
 

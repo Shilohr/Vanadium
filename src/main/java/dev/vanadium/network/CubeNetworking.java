@@ -96,10 +96,16 @@ public final class CubeNetworking {
 		}
 	}
 
-	/**
-	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
-	 * Nether have a vanilla Nether.
-	 */
+	/** Geometry not carried by the simulation snapshot, sent once on join. */
+	public record PlanetLayersPayload(String id, int deepslate, int core) implements CustomPacketPayload {
+		public static final Type<PlanetLayersPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(VanadiumMod.MOD_ID, "planet_layers"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, PlanetLayersPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.stringUtf8(64), PlanetLayersPayload::id, ByteBufCodecs.VAR_INT, PlanetLayersPayload::deepslate,
+			ByteBufCodecs.VAR_INT, PlanetLayersPayload::core, PlanetLayersPayload::new);
+		@Override public Type<PlanetLayersPayload> type() { return TYPE; }
+	}
+
+	/** The shape of the Overworld cube and whether the Nether is a cube too. */
 	public record SeamPayload(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean cubeNether) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(VanadiumMod.MOD_ID, "seam"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
@@ -221,6 +227,7 @@ public final class CubeNetworking {
 		ServerPlayNetworking.registerGlobalReceiver(ItemEyePayload.TYPE, (payload, context) ->
 			((ItemAim.Receiver) context.player().connection).vanadium$receiveItemEye(payload));
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PlanetLayersPayload.TYPE, PlanetLayersPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(CelestialPayload.TYPE, CelestialPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(SolarPayload.TYPE, SolarPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetWeatherPayload.TYPE, PlanetWeatherPayload.CODEC);
@@ -272,6 +279,8 @@ public final class CubeNetworking {
 				sender.sendPacket(new PlanetWeatherPayload(server.overworld().getRainLevel(1), server.overworld().getThunderLevel(1)));
 				for (var level : server.getAllLevels()) {
 					var layout = SeamLayout.of(level);
+					if (level.getChunkSource().getGenerator() instanceof CubeSettings.Holder holder && holder.vanadium$planet() != null)
+						sender.sendPacket(new PlanetLayersPayload(layout.body.id(), layout.deepslateDepth, layout.coreDepth));
 					if (layout != null && !layout.nether && layout.atmosphere && !dev.vanadium.space.SolarWorld.retired(level))
 						sender.sendPacket(dev.vanadium.weather.WeatherWorld.payload(level));
 				}

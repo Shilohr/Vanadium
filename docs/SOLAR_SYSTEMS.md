@@ -19,13 +19,19 @@ Additional planets default to **Overworld 2**, **Overworld 3**, and so on. Addin
 moons does not advance planet numbering. Existing names and physical IDs are
 preserved; `home` remains the Overworld's internal ID.
 
+To configure a new planet, choose **+ Planet → Body → Edit world** or select
+the planet and open **Planet world**. Click the name above the cube to cycle
+through editable planets. The same seed search, presets, terrain, climate,
+face restrictions, size and generation controls apply to each planet. Choose
+**Done** from any planet. The Overworld remains the starting world.
+
 Wide windows show the tree, preview and inspector together. On compact windows,
 **Bodies** opens the tree in the sidebar. Select **Body**, **Orbit** or
 **Rotation** to edit the selected object, or **Events** to inspect impacts.
 Click the active inspector tab to give the preview more room.
 
-- **Body:** name, size, rounding, surface gravity and material. The Overworld's size is
-  measured in chunks across; other radii are measured in blocks.
+- **Body:** name, size, rounding, surface gravity and material. Editable worlds use
+  diameter in chunks; procedural bodies and the star use radius in blocks.
 - **Orbit:** distance, position and velocity relative to the parent. Moving
   a parent carries its children's relative initial conditions. **Circular
   orbit** estimates an initial tangential velocity; other bodies can perturb it.
@@ -36,11 +42,14 @@ Click the active inspector tab to give the preview more room.
   meridian around the spin axis and wraps at 360°; stopped bodies use the orbital
   pole as their reference. Changing only the period retains orientation.
 
-### Overworld
+### Overworld and planet worlds
 
 - **Seed:** enter a number or name, roll a **Random seed** or **Copy seed**
   to the clipboard. If the field is blank, Copy uses the resolved random
-  number. The arrows beside the field navigate seed history.
+  number. The arrows beside the field navigate this planet's seed history.
+  Changing an additional planet's seed affects only that planet. Changing
+  the Overworld seed shifts every body's seed by the same amount, so set
+  the Overworld seed first if you want specific seeds on other planets.
 - **Terrain:** noise/flat generation, deepslate/core depths and the three
   flat-layer blocks. The pickaxe toggles the preview's cutaway; its handles
   also adjust layer depths.
@@ -54,24 +63,23 @@ Click the active inspector tab to give the preview more room.
   Pre-generation is available through 128 chunks across; larger worlds generate
   chunks as explored.
 
-Other planets and moons expose their supported material, body and motion
-properties. **Close-up** and other bodies' **Terrain** views use a rounded surface mesh
-with the procedural body's height and water level. This is an approximate surface
-preview. Terrain status describes sampling; the solar forecast has its own progress.
-A failed terrain job exposes **Retry Preview** under Overworld → Seed.
+New planets generate from their own settings, including the selected layers,
+biomes and structures. **Generate Structures** in world creation applies to
+the whole system. Moons, remnants and planets saved without individual world
+settings retain their procedural terrain. Their **Terrain** and **Close-up**
+views approximate the procedural surface. A failed terrain preview exposes
+**Retry Preview** under **Seed**.
 
 Under **Seed**, open **Biomes** or **Structures** to choose what a seed must
 contain. Filter either list by name; hidden checks still count. Green marks
 highlight biomes or pin structures on the preview. Requirements find matching
 seeds; **Faces** controls generation. Presets in **Seed** and **Climate**
-replace the Overworld's climate, face biomes and search requirements. Select a
+replace the current planet's climate, face biomes and search requirements. Select a
 preset or paste a share code to preview its settings. Use **Save** to keep a
 named copy, or **Use Preset** to apply it to this draft.
 **Search** starts only when requested, from Seed or either requirements list.
 **Stop search** keeps the best partial match, or the current seed if nothing
-matched. Changing the new-world seed also
-reseeds every body's procedural terrain, preserving stable IDs, names and motion.
-Changing terrain or requirements stops an active search; request Search again
+matched. Changing terrain, requirements or the planet being edited stops an active search; request Search again
 for the new settings. **Reset Climate & Search** restores default climate and
 face-biome choices and clears search requirements.
 
@@ -79,9 +87,9 @@ face-biome choices and clears search requirements.
 
 Scroll over the inspector, use its arrows, or focus an inspector control and use Page Up/Down to reach additional
 fields and tools. Bounded angles and rounding have sliders beside their precise
-numeric inputs. The Overworld's diameter and rounding use whole numbers compatible with
-the terrain settings. Its edge rounding is at least 2 blocks, at most 96 blocks,
-and strictly smaller than its radius.
+numeric inputs. Editable worlds' diameters and rounding use whole numbers compatible with
+the terrain settings. Edge rounding is at least 2 blocks, at most 96 blocks,
+and strictly smaller than the planet's radius.
 
 Pending text survives switching bodies, tabs, views and window sizes. An asterisk
 marks an edited body. **Apply All** (Ctrl+Enter) validates every pending field and
@@ -106,6 +114,13 @@ pan, +/- zoom, F focuses and Home fits. Each view retains its camera through
 navigation and resizing. **System**, **Terrain**, **Close-up** and **Sky** choose the
 view; compact layouts use one cycling view selector. In Sky, **Face** and **Site**
 move the observer over the selected body's rounded surface.
+
+In **System**, small stars have golden rays, planets have a blue square outline
+and moons have a light diamond outline. Gold corners mark the selection.
+When a moon would overlap its parent, its marker moves outward and a line
+points back to its projected position. Click the marker or name to select it.
+Zooming in reveals the true separation. The forecast, grid, other views and
+actual orbits always use the physical positions.
 
 **Grid** toggles a Sun-centered reference plane aligned with the default orbital
 plane. Minor spacing adapts to zoom, every fifth line is major, and distant lines

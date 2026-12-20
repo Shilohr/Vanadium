@@ -66,6 +66,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -157,8 +158,17 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	private @Nullable CubeSettings inputSettings;
 	private @Nullable String samplingFailure;
 	/** The seeds that the screen showed, oldest first, as the player typed them. {@link #historyAt} is the one that shows now. */
-	private final List<String> history = new ArrayList<>();
+	private List<String> history = new ArrayList<>();
 	private int historyAt;
+	/** The solar selection may be a moon, or change before the widgets are rebound. */
+	private String activeWorld = "home";
+	private SolarEditorState.WorldKey activeKey;
+	/** A removed world's preview and history live only as long as its undo/redo snapshots. */
+	private final Map<SolarEditorState.WorldKey, WorldView> views = new WeakHashMap<>();
+	private @Nullable Button worldSelector;
+	private record WorldView(WorldDraft draft, List<String> history, int at, Direction face, @Nullable Preset preset,
+			@Nullable Holder<Biome> highlight, @Nullable ResourceKey<StructureSet> pin, @Nullable Found found,
+			@Nullable SearchStats stats, @Nullable Component outcome, String biomes, String structures, String faces) {}
 
 	private CubeSettings settings;
 	private long seed;
@@ -243,7 +253,8 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		this.seedText = text.isBlank() ? Long.toString(this.seed) : text;
 		var home = editor.definition().body("home");
 		this.settings = this.settings.withDiameterChunks((int) Math.round(home.radius() / 8)).withEdgeRounding((int) home.rounding());
-		editor.initializeWorld(worldDraft());
+		editor.initializeWorlds(worldDraft(), ((CubeSettings.Holder) (Object) generator).vanadium$planetWorlds());
+		activeKey = editor.worldKey(activeWorld);
 		overview.view(SolarOverviewWidget.View.TERRAIN);
 		panel = Panel.WORLD;
 	}
@@ -263,6 +274,9 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		ensureTerrainWidgets();
 		captions.clear();
 		presetButton = null;
+		worldSelector = null;
+		if (terrainView() && editor.hasWorld(selected) && activeKey != editor.worldKey(selected)) restoreWorld(selected);
+		overview.cubeWorlds(editor.planetSettings().keySet());
 		super.init();
 		refresh();
 	}
@@ -379,13 +393,14 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 
 	@Override protected boolean hasWorld() { return true; }
 
-	@Override protected Component headerSummary() {
-		return panel == Panel.WORLD ? worldText("summary", effectiveSeedText(), settings.diameterChunks())
-			: worldText("system_summary", editor.definition().bodies().size());
+	@Override protected Component headerSummary(int available) {
+		if (panel != Panel.WORLD) return worldText("system_summary", editor.definition().bodies().size());
+		var summary = worldText("summary", effectiveSeedText(), settings.diameterChunks());
+		return font.width(summary) <= available ? summary : worldText("diameter", settings.diameterChunks());
 	}
 
 	@Override protected boolean buildTerrainPreview(int x, int y, int width, int height) {
-		if (!terrainView() || !selected.equals("home")) return false;
+		if (!terrainView() || !editor.hasWorld(selected)) return false;
 		int size = Math.max(20, Math.min(width, height));
 		preview.setRectangle(size, size, x + (width - size) / 2, y + (height - size) / 2);
 		addRenderableWidget(preview);
@@ -401,7 +416,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 
 	@Override protected boolean buildTerrainControls(int x, int y, int width) {
-		if (!selected.equals("home")) return false;
+		if (!editor.hasWorld(selected)) return false;
 		button(x, y, width, worldText("face_biomes"), () -> editFace(editedFace), "face_biomes.help");
 		return true;
 	}
@@ -524,6 +539,18 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		int previewWidth = panelX - GAP * 2;
 		int hintHeight = previewWidth >= 258 && height >= 300 ? 16 : 0;
 		buildTerrainPreview(GAP, TOP, previewWidth, mainBottom - TOP - hintHeight);
+		var planets = editor.definition().bodies().stream().map(b -> b.id()).filter(editor::hasWorld).toList();
+		if (planets.size() > 1) {
+			int x = compass.getRight() + 4, width = layers.getX() - x - 4;
+			int index = planets.indexOf(activeWorld);
+			String name = editor.bodyLabel(activeWorld);
+			String suffix = " ›";
+			if (font.width(name + suffix) > width - 8) suffix = " " + (index + 1) + "/" + planets.size() + suffix;
+			String label = clipped(name, width - 8 - font.width(suffix)) + suffix;
+			worldSelector = button(x, NAV + 1, width, Component.literal(label),
+				() -> select(planets.get((index + 1) % planets.size())), "world.help");
+			worldSelector.setTooltip(Tooltip.create(worldText("switch", name, index + 1, planets.size(), settings.diameterChunks())));
+		}
 		if (requirementsPage()) {
 			worldTabs(NAV, WorldPage.SEED, WorldPage.BIOMES, WorldPage.STRUCTURES);
 			buildList(worldPage == WorldPage.BIOMES ? biomeList : structureList, TOP, mainBottom - 38);
@@ -605,8 +632,8 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		int center = panelX / 2;
 		int space = panelX - 20 - Math.max(compass.getWidth(), layers.getWidth()) * 2;
 		String blocks = worldText("blocks", settings.diameterChunks() * 16).getString();
-		String body = clipped(space < 115 ? blocks : editor.bodyLabel("home") + " · " + blocks, space);
-		g.text(font, body, center - font.width(body) / 2, NAV + 6, 0xffbee3ee, false);
+		String body = clipped(space < 115 ? blocks : editor.bodyLabel(activeWorld) + " · " + blocks, space);
+		if (worldSelector == null) g.text(font, body, center - font.width(body) / 2, NAV + 6, 0xffbee3ee, false);
 		if (panelX - GAP * 2 >= 258 && height >= 300) {
 			Component hint = worldText(layers.on() ? "layers_hint" : compass.on() ? "preview_hint" : "labels_hint");
 			g.text(font, clipped(hint.getString(), panelX - GAP * 2), GAP + 2, mainBottom - 12, 0xff93b3cb, false);
@@ -616,7 +643,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 			g.text(font, clipped(entry.getValue().getString(), panelWidth - 8), panelX + 4, entry.getKey().getY() - 11, 0xffaac4d8, false);
 		}
 		if (worldPage == WorldPage.SEED)
-			g.text(font, worldText("seed"), panelX + 4, CONTENT + 1, 0xff8ddad9, false);
+			g.text(font, worldText(activeWorld.equals("home") ? "seed" : "planet_seed"), panelX + 4, CONTENT + 1, 0xff8ddad9, false);
 		if (worldPage == WorldPage.SEED || requirementsPage()) {
 			g.text(font, clipped(searchStatus().getString(), panelWidth - 8), panelX + 4, searchHeading,
 				samplingFailure != null ? 0xffff958a : searching ? 0xffffd88b : 0xff8ddad9, false);
@@ -643,7 +670,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		if (restoring) return;
 		if (typedPending) { loadTypedSeed(); return; }
 		var previous = editor.definition();
-		editor.world(worldDraft());
+		editor.world(activeWorld, worldDraft());
 		if (previous != editor.definition()) resetPrediction();
 	}
 	@Override protected void beforeAction() {
@@ -651,16 +678,54 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 	@Override protected boolean pendingSeed() { return typedPending; }
 	@Override protected void configurationChanged() {
-		var world = editor.world();
+		restoreWorld(editor.hasWorld(activeWorld) ? activeWorld : "home");
+	}
+
+	private void restoreWorld(String id) {
+		var world = editor.world(id);
+		var key = editor.worldKey(id);
+		boolean switching = activeKey != key;
 		// A solar-only change should not discard a search in the other tab.
-		if (world.equals(worldDraft())) return;
+		if (!switching && world.equals(worldDraft())) return;
 		restoring = true;
-		settings = world.settings(); seed = world.seed(); seedText = world.seedText();
-		typedPending = false; task.incrementAndGet(); searching = false; samplingFailure = null;
+		// Invalidate both work queues before changing their target, even for identical seeds.
+		task.incrementAndGet(); pinTask.incrementAndGet();
+		if (switching) {
+			var sampled = found != null && foundSeed == seed && sameMap(settings, foundSettings) ? found : null;
+			views.put(activeKey, new WorldView(worldDraft(), history, historyAt, editedFace, lastPreset, highlighted, pinned,
+				sampled, searching ? null : stats, searchOutcome, biomeList.filterBox().getValue(),
+				structureList.filterBox().getValue(), faceBiomeList.filterBox().getValue()));
+		}
+		searching = typedPending = false;
+		samplingFailure = null; pinnedFound = null; pins = List.of(); clearRates();
+		settings = world.settings(); seed = world.seed(); seedText = world.seedText(); inputSettings = settings;
+		if (switching) {
+			activeWorld = id;
+			activeKey = key;
+			var saved = views.remove(key);
+			history = saved == null ? new ArrayList<>() : saved.history();
+			historyAt = saved == null ? 0 : saved.at();
+			editedFace = saved == null ? Direction.UP : saved.face();
+			lastPreset = saved == null ? null : saved.preset();
+			highlighted = saved == null ? null : saved.highlight();
+			pinned = saved == null ? null : saved.pin();
+			biomeList.filterBox().setValue(saved == null ? "" : saved.biomes());
+			structureList.filterBox().setValue(saved == null ? "" : saved.structures());
+			faceBiomeList.filterBox().setValue(saved == null ? "" : saved.faces());
+			found = null;
+			if (saved != null && saved.draft().equals(world)) {
+				found = saved.found(); foundSeed = seed; foundSettings = settings;
+				stats = saved.stats(); searchOutcome = saved.outcome();
+				if (stats != null) {
+					biomeList.setRates(stats::biomeRate);
+					structureList.setRates(structuresOff() ? null : stats::structureRate);
+				}
+			}
+		}
 		settingSeedText = true; seedBox.setValue(seedText); settingSeedText = false;
 		// Keep the seed arrows aligned with the seed restored by shared Undo/Redo.
 		String restored = effectiveSeedText();
-		if (!history.get(historyAt).equals(restored)) {
+		if (history.isEmpty() || !history.get(historyAt).equals(restored)) {
 			int index = history.lastIndexOf(restored);
 			if (index >= 0) historyAt = index;
 			else remember(restored);
@@ -670,7 +735,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 		requiredStructures.clear();
 		structureCandidates.stream().flatMap(s -> s.unwrapKey().stream()).filter(k -> world.structures().contains(k.identifier())).forEach(requiredStructures::add);
 		configureFace(editedFace);
-		clearRates(); refresh(); restoring = false;
+		refresh(); restoring = false;
 	}
 	private void requirementsChanged() {
 		task.incrementAndGet(); searching = false;
@@ -679,13 +744,13 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	@Override protected void complete(SystemDefinition definition) { applySettings(); }
 
 	@Override protected Component terrainStatus() {
-		if (!selected.equals("home")) return super.terrainStatus();
+		if (!editor.hasWorld(selected)) return super.terrainStatus();
 		if (samplingFailure != null) return worldText("preview.failed");
 		if (searching) return worldText("preview.searching", searchStatus());
 		if (typedPending || found == null || foundSeed != seed || !sameMap(settings, foundSettings))
 			return worldText(found == null ? "preview.loading" : "preview.updating");
 		return width < 553 ? worldText("summary", effectiveSeedText(), settings.diameterChunks())
-			: worldText("preview.ready");
+			: worldText("preview.ready", editor.bodyLabel(activeWorld));
 	}
 
 	@Override public Component getNarrationMessage() {
@@ -1270,7 +1335,8 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 			: Component.translatable("vanadium_worlds.customize.search");
 		this.searchButton.setMessage(label);
 		this.searchButton.setTooltip(Tooltip.create(worldText(
-			samplingFailure != null ? "preview.retry.help" : searching ? "search.stop.help" : "search.help")));
+			samplingFailure != null ? "preview.retry.help" : searching ? "search.stop.help" :
+				activeWorld.equals("home") ? "search.help" : "search.planet.help")));
 	}
 
 	private static Component structureName(ResourceKey<StructureSet> key) {
@@ -1286,8 +1352,10 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	}
 
 	private void applySettings() {
-		this.parent.getUiState().setSeed(effectiveSeedText());
-		CubeSettings settings = this.settings;
+		var home = editor.world("home");
+		this.parent.getUiState().setSeed(home.effectiveSeedText());
+		CubeSettings settings = home.settings();
+		var planets = editor.planetSettings();
 		this.parent.getUiState().updateDimensions((registryAccess, dimensions) -> {
 			ChunkGenerator old = dimensions.overworld();
 			if (!(old instanceof NoiseBasedChunkGenerator noise)) {
@@ -1295,6 +1363,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 			}
 			NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(noise.getBiomeSource(), noise.generatorSettings());
 			((CubeSettings.Holder) (Object) generator).vanadium$setSettings(settings);
+			((CubeSettings.Holder) (Object) generator).vanadium$setPlanetWorlds(planets);
 			((SystemDefinition.Holder) (Object) generator).vanadium$setSolarSystem(editor.definition());
 			Holder<DimensionType> type = dimensions.get(LevelStem.OVERWORLD).orElseThrow().type();
 			// A core deeper than the default column needs the dimension type with a deeper column.

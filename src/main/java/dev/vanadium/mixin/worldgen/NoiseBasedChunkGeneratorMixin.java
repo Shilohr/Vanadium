@@ -7,10 +7,12 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.vanadium.VanadiumMod;
 import dev.vanadium.core.CoreCavern;
+import dev.vanadium.space.simulation.BodyDefinition;
 import dev.vanadium.worldgen.CubeSettings;
 import dev.vanadium.worldgen.FlatLayers;
 import dev.vanadium.worldgen.structure.SeamFold;
@@ -58,6 +60,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
@@ -78,6 +81,14 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 
 	@Unique
 	private @Nullable CubeSettings vanadium$settings;
+
+	@Unique private Map<String, CubeSettings> vanadium$planetWorlds = Map.of();
+	@Unique private @Nullable BodyDefinition vanadium$planet;
+
+	@Override public Map<String, CubeSettings> vanadium$planetWorlds() { return vanadium$planetWorlds; }
+	@Override public void vanadium$setPlanetWorlds(Map<String, CubeSettings> worlds) { vanadium$planetWorlds = Map.copyOf(worlds); }
+	@Override public @Nullable BodyDefinition vanadium$planet() { return vanadium$planet; }
+	@Override public void vanadium$setPlanet(BodyDefinition body) { vanadium$planet = body; }
 
 	@Unique
 	private dev.vanadium.space.simulation.@Nullable SystemDefinition vanadium$solarSystem;
@@ -117,13 +128,16 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			CubeSettings.CODEC.optionalFieldOf("vanadium_worlds").forGetter(g -> Optional.ofNullable(((CubeSettings.Holder) (Object) g).vanadium$settings())),
 			CubeSettings.CODEC.optionalFieldOf("cubism").forGetter(g -> Optional.empty()),
 			dev.vanadium.space.simulation.SystemDefinition.CODEC.optionalFieldOf("vanadium_solar_system")
-				.forGetter(g -> Optional.ofNullable(((dev.vanadium.space.simulation.SystemDefinition.Holder) (Object) g).vanadium$solarSystem()))
-		).apply(i, i.stable((biomes, settings, cube, legacy, solar) -> {
+				.forGetter(g -> Optional.ofNullable(((dev.vanadium.space.simulation.SystemDefinition.Holder) (Object) g).vanadium$solarSystem())),
+			Codec.unboundedMap(Codec.STRING, CubeSettings.CODEC).optionalFieldOf("vanadium_planet_worlds", Map.of())
+				.forGetter(g -> ((CubeSettings.Holder) (Object) g).vanadium$planetWorlds())
+		).apply(i, i.stable((biomes, settings, cube, legacy, solar, planets) -> {
 			if (cube.isPresent() && legacy.isPresent() && !cube.equals(legacy)) {
 				throw new IllegalArgumentException("Conflicting Cubism and Vanadium generator settings");
 			}
 			NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(biomes, settings);
 			((CubeSettings.Holder) (Object) generator).vanadium$setSettings(cube.or(() -> legacy).orElse(null));
+			((CubeSettings.Holder) (Object) generator).vanadium$setPlanetWorlds(planets);
 			((dev.vanadium.space.simulation.SystemDefinition.Holder) (Object) generator).vanadium$setSolarSystem(solar.orElse(null));
 			return generator;
 		})));

@@ -44,7 +44,10 @@ with a terrain preview. Choose a seed or preset, search for biomes and
 structures, and adjust terrain, climate, size, face biomes and generation.
 Switch to **Solar System** to edit bodies and preview their orbits and skies.
 New planets default to **Overworld 2**, **Overworld 3**, and so on; moons
-have separate numbering.
+have separate numbering. Select a new planet and choose **Edit world** for
+its own seed, terrain and generation settings. Click the name above the cube
+to cycle between planets. In **System**, a short line connects an offset
+moon marker to its true location when the moon would overlap its parent.
 
 Add planets and moons, edit their sizes, positions, velocities and rotations,
 then play or scrub a gravity-driven forecast with clickable impact events.

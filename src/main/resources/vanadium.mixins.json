@@ -148,6 +148,7 @@
 		"worldgen.MonsterRoomFeatureMixin",
 		"worldgen.MultiNoiseBiomeSourceMixin",
 		"worldgen.NoiseBasedChunkGeneratorMixin",
+		"worldgen.PlanetSeedMixin",
 		"worldgen.RandomStateAccessor",
 		"worldgen.RandomStateMixin",
 		"worldgen.SpaceChunksMixin",

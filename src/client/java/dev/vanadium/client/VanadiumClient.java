@@ -64,6 +64,10 @@ public class VanadiumClient implements ClientModInitializer {
 			dev.vanadium.space.CelestialWorld.receiveSimulation(payload.state(), payload.clock());
 			SeamClient.layout = context.client().level == null ? null : SeamLayout.of(context.client().level);
 		});
+		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetLayersPayload.TYPE, (payload, context) -> {
+			dev.vanadium.space.CelestialWorld.receiveLayers(payload);
+			SeamClient.layout = context.client().level == null ? null : SeamLayout.of(context.client().level);
+		});
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {
 			if (client.level != null) dev.vanadium.space.CelestialWorld.clientTick(client.level);
 		});

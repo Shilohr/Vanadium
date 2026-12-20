@@ -2,6 +2,7 @@ package dev.vanadium.space;
 
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.gravity.GravityEntityAccess;
+import dev.vanadium.network.CubeNetworking;
 import dev.vanadium.seam.SeamInteraction;
 import dev.vanadium.seam.TrackedEntities;
 import net.minecraft.core.registries.Registries;
@@ -62,6 +63,14 @@ public final class CelestialWorld {
 
 	public static void clear(MinecraftServer server) { SYSTEMS.remove(server); }
 	public static void install(MinecraftServer server, CelestialSystem system) { SYSTEMS.put(server, system); }
+
+	public static void receiveLayers(CubeNetworking.PlanetLayersPayload layers) {
+		if (!(client instanceof DynamicCelestialSystem dynamic)) return;
+		var body = dynamic.simulation().initial().body(layers.id());
+		var settings = dev.vanadium.worldgen.CubeSettings.DEFAULT.withDiameterChunks((int) (body.radius() / 8))
+			.withEdgeRounding((int) body.rounding()).withLayerDepths(layers.deepslate(), layers.core());
+		SeamLayout.setClientBody(SolarWorld.dimension(body.id()), SeamLayout.planet(settings, body));
+	}
 
 	public static void receiveSimulation(String json, double clock) {
 		var simulation = dev.vanadium.space.simulation.SimulationJson.simulation(json);

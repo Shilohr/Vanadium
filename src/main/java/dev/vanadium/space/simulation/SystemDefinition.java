@@ -90,6 +90,7 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 		}
 		double radius = Math.max(3, Math.min(500000, moon ? parent.radius() * 0.18 : body("home").radius()));
 		double rounding = Math.min(radius * 0.5, Math.max(2, radius * 0.025));
+		if (!moon) rounding = Math.min(96, Math.round(rounding));
 		double mass = 0.08 * (moon ? 1.0 / 6 : 1) * radius * radius;
 		double distance;
 		if (moon) distance = Math.max(parent.outerRadius() + radius * 2 + 1600, parent.radius() * (5 + number));
@@ -137,8 +138,7 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 	public SystemDefinition withSeed(long seed) {
 		long delta = seed - body("home").seed();
 		if (delta == 0) return this;
-		return new SystemDefinition(bodies.stream().map(b -> new BodyDefinition(b.id(), b.name(), b.kind(), b.parent(),
-			b.radius(), b.rounding(), b.mass(), b.seed() + delta, b.material(), b.position(), b.velocity(), b.spin(), b.orientation())).toList());
+		return new SystemDefinition(bodies.stream().map(b -> b.withSeed(b.seed() + delta)).toList());
 	}
 
 	public static SystemDefinition defaults(int radius, int rounding, long seed) {

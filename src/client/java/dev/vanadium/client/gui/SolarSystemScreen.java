@@ -53,6 +53,7 @@ public class SolarSystemScreen extends Screen {
 	private String solarSelection = "home";
 	private SolarOverviewWidget.View solarView = SolarOverviewWidget.View.SYSTEM;
 	private Component rowHeading;
+	private int headingTools;
 	private double time, horizon = 24000, speed = 100;
 	private Button play, undo, redo, apply, reset, nextImpact, previousImpact;
 	private ImpactEvent selectedEvent;
@@ -81,6 +82,7 @@ public class SolarSystemScreen extends Screen {
 		apply = reset = null;
 		play = previousImpact = nextImpact = null;
 		rowHeading = null;
+		headingTools = 0;
 		wide = width >= 700;
 		if (wide && panel == Panel.BODIES) { panel = Panel.EDIT; treeOpen = true; }
 		mainBottom = height - (terrainView() ? 44 : 96);
@@ -116,7 +118,8 @@ public class SolarSystemScreen extends Screen {
 		if (hasWorld()) {
 			int x = width >= 450 ? 124 : GAP;
 			int w = Math.min(102, (width - 122 - x) / 2);
-			tab(x, 5, w - 2, text("starting_world"), panel == Panel.WORLD, this::openWorld, "world.help");
+			var world = editor.hasWorld(selected) && !selected.equals("home") ? text("planet_world") : text("starting_world");
+			tab(x, 5, w - 2, world, panel == Panel.WORLD, this::openWorld, "world.help");
 			tab(x + w, 5, w, text("title"), panel != Panel.WORLD, this::openSolar, "system.help");
 		}
 		undo = button(width - 116, 5, 53, text("undo"), () -> history(false), "undo.help");
@@ -141,7 +144,7 @@ public class SolarSystemScreen extends Screen {
 	protected void buildWorld() {}
 	protected void drawWorld(GuiGraphicsExtractor graphics) {}
 	protected Component terrainStatus() { return text("terrain.ready"); }
-	protected Component headerSummary() { return text("initial_conditions"); }
+	protected Component headerSummary(int available) { return text("initial_conditions"); }
 	protected boolean pendingSeed() { return false; }
 	protected void beforeAction() {}
 	protected void configurationChanged() {}
@@ -154,7 +157,7 @@ public class SolarSystemScreen extends Screen {
 		if (panel != Panel.WORLD) {
 			solarSelection = selected;
 			solarView = overview.view();
-			selected = "home";
+			if (!editor.hasWorld(selected)) selected = "home";
 			panel = Panel.WORLD;
 			overview.view(SolarOverviewWidget.View.TERRAIN);
 			fieldOffset = 0;
@@ -280,6 +283,7 @@ public class SolarSystemScreen extends Screen {
 		}
 		beforeAction();
 		selected = id; notice = Component.empty(); tree.select(id);
+		if (panel == Panel.WORLD) solarSelection = id;
 		rebuild();
 	}
 	private void buildTree(int x, int width) {
@@ -307,6 +311,12 @@ public class SolarSystemScreen extends Screen {
 	private void buildProperties() {
 		var values = pageFields();
 		beginRows(TOP, values.size() + 1, Component.empty());
+		if (page == 0 && editor.hasWorld(selected)) {
+			int w = font.width(text("edit_world")) + 10;
+			headingTools = w + 4;
+			button(panelX + panelWidth - w - (fieldCount > fieldRows ? 44 : 4), TOP, w, text("edit_world"),
+				this::openWorld, "world.help").setHeight(14);
+		}
 		buildFields(values);
 	}
 	protected void beginRows(int top, int count, Component heading) {
@@ -330,7 +340,7 @@ public class SolarSystemScreen extends Screen {
 			var field = pageFields.get(index);
 			int sliderWidth = switch (field) { case TILT, LONGITUDE, PHASE, ROUNDING -> panelWidth >= 210 ? 60 : 44; default -> 0; };
 			var box = addRenderableWidget(new EditBox(font, panelX + 4, y + 11, panelWidth - 8 - (sliderWidth == 0 ? 0 : sliderWidth + 4), 18,
-				field.label(selected.equals("home"))));
+				field.label(editor.cubeSize(selected))));
 			box.setMaxLength(field == SolarEditorState.Field.NAME ? 80 : 64);
 			box.setValue(editor.value(selected, field));
 			box.moveCursorToStart(false);
@@ -349,7 +359,7 @@ public class SolarSystemScreen extends Screen {
 			});
 			fields.put(field, box);
 			if (sliderWidth > 0) {
-				double min = field == SolarEditorState.Field.LONGITUDE ? -180 : field == SolarEditorState.Field.ROUNDING && selected.equals("home") ? 2 : 0;
+				double min = field == SolarEditorState.Field.LONGITUDE ? -180 : field == SolarEditorState.Field.ROUNDING && editor.cubeSize(selected) ? 2 : 0;
 				double max = switch (field) {
 					case TILT, LONGITUDE -> 180; case PHASE -> 360;
 					default -> editor.roundingMaximum(selected);
@@ -361,9 +371,9 @@ public class SolarSystemScreen extends Screen {
 		showErrors();
 	}
 	private Component fieldHelp(SolarEditorState.Field field) {
-		if (field == SolarEditorState.Field.SIZE) return text(selected.equals("home") ? "field.diameter.help"
+		if (field == SolarEditorState.Field.SIZE) return text(editor.cubeSize(selected) ? "field.diameter.help"
 			: editor.definition().body(selected).kind() == BodyDefinition.Kind.STAR ? "field.star_size.help" : "field.size.help");
-		if (field == SolarEditorState.Field.ROUNDING && selected.equals("home"))
+		if (field == SolarEditorState.Field.ROUNDING && editor.cubeSize(selected))
 			return text("field.home_rounding.help", SolarEditorState.number(editor.roundingMaximum(selected)));
 		return text("field." + field.key() + ".help");
 	}
@@ -409,7 +419,7 @@ public class SolarSystemScreen extends Screen {
 		FieldSlider(int x, int y, int width, SolarEditorState.Field field, double min, double max, EditBox box) {
 			super(x, y, width, 18, Component.empty(), 0);
 			this.field = field; this.min = min; this.max = max; this.box = box;
-			setTooltip(Tooltip.create(text("slider.help", field.label(selected.equals("home")))));
+			setTooltip(Tooltip.create(text("slider.help", field.label(editor.cubeSize(selected)))));
 			sync(box.getValue());
 		}
 		void sync(String text) {
@@ -422,9 +432,9 @@ public class SolarSystemScreen extends Screen {
 			updateMessage();
 		}
 		@Override protected void updateMessage() { setMessage(Component.literal("↔")); }
-		@Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage() { return text("slider.help", field.label(selected.equals("home"))).copy(); }
+		@Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage() { return text("slider.help", field.label(editor.cubeSize(selected))).copy(); }
 		@Override protected void applyValue() {
-			double precision = field == SolarEditorState.Field.ROUNDING && selected.equals("home") ? 1 : 10;
+			double precision = field == SolarEditorState.Field.ROUNDING && editor.cubeSize(selected) ? 1 : 10;
 			box.setValue(SolarEditorState.number(Math.round((min + value * (max - min)) * precision) / precision));
 		}
 	}
@@ -456,9 +466,9 @@ public class SolarSystemScreen extends Screen {
 			return false;
 		}
 		if (!before.equals(editor.definition()) || preview.failure() != null) resetPrediction();
-		configurationChanged();
 		// Selection can be removed by an action or by Undo.
 		if (editor.definition().bodies().stream().noneMatch(b -> b.id().equals(selected))) selected = "home";
+		configurationChanged();
 		return true;
 	}
 	private void showErrors() {
@@ -469,7 +479,7 @@ public class SolarSystemScreen extends Screen {
 			var box = fields.get(problem.field());
 			if (box != null) {
 				box.setTextColor(0xffff958a);
-				box.setTooltip(Tooltip.create(problem.field().label(selected.equals("home")).copy().append(": ").append(problem.message())));
+				box.setTooltip(Tooltip.create(problem.field().label(editor.cubeSize(selected)).copy().append(": ").append(problem.message())));
 			}
 		}
 	}
@@ -478,8 +488,8 @@ public class SolarSystemScreen extends Screen {
 		var before = editor.definition();
 		if (forward) editor.redo(); else editor.undo();
 		if (!before.equals(editor.definition())) resetPrediction();
-		configurationChanged();
 		if (editor.definition().bodies().stream().noneMatch(b -> b.id().equals(selected))) selected = "home";
+		configurationChanged();
 		inform(text(forward ? "redone" : "undone")); rebuild();
 	}
 	protected void inform(Component message) { notice = message; noticeTicks = 80; }
@@ -573,7 +583,7 @@ public class SolarSystemScreen extends Screen {
 		}, "event.next").active = eventOffset + count < events.size();
 	}
 	private void updateShown() {
-		// The Overworld uses its own cube widget. Don't retarget a saved solar camera to it.
+		// The world editor uses its own cube widget. Don't retarget a saved solar camera to it.
 		if (panel == Panel.WORLD) return;
 		var forecast = preview.prediction();
 		double actual = Math.min(time, forecast.horizon());
@@ -648,14 +658,15 @@ public class SolarSystemScreen extends Screen {
 		super.extractRenderState(g, mx, my, partial);
 		if (!hasWorld() || width >= 450) g.text(font, clipped(title.getString(), 110), GAP + 2, 10, 0xffe4f1fb, false);
 		int summaryX = hasWorld() ? 338 : 126;
-		if (width - summaryX >= 215) g.text(font, clipped(headerSummary().getString(), width - summaryX - 122), summaryX, 10, 0xffa5c6d9, false);
+		int available = width - summaryX - 122;
+		if (available >= 93) g.text(font, clipped(headerSummary(available).getString(), available), summaryX, 10, 0xffa5c6d9, false);
 		if (panel == Panel.WORLD) drawWorld(g);
 		if (rowHeading != null) {
 			String name = panel == Panel.EDIT ? editor.bodyLabel(selected) + (editor.dirty(selected) ? " *" : "") : rowHeading.getString();
-			g.text(font, clipped(name, panelWidth - (fieldCount > fieldRows ? 46 : 8)), panelX + 4, fieldTop - 14, 0xff8ddad9, false);
+			g.text(font, clipped(name, panelWidth - headingTools - (fieldCount > fieldRows ? 46 : 8)), panelX + 4, fieldTop - 14, 0xff8ddad9, false);
 			for (var entry : fields.entrySet()) {
 				var field = entry.getKey(); var box = entry.getValue();
-				Component label = field.label(selected.equals("home"));
+				Component label = field.label(editor.cubeSize(selected));
 				boolean invalid = fieldErrors.containsKey(field);
 				if (invalid) label = label.copy().append(": ").append(fieldErrors.get(field));
 				g.text(font, clipped(label.getString(), panelWidth - 8), panelX + 4, box.getY() - 11, invalid ? 0xffff958a : 0xffaac4d8, false);

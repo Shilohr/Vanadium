@@ -118,6 +118,16 @@ public final class SeamLayout {
 		return overworld(settings, settings.edgeRounding());
 	}
 
+	/** A secondary planet has its own crust and rounding, independent of the Overworld. */
+	public static SeamLayout planet(CubeSettings settings, dev.vanadium.space.simulation.BodyDefinition body) {
+		if (body.kind() != dev.vanadium.space.simulation.BodyDefinition.Kind.PLANET || body.id().equals("home")
+			|| body.radius() != CubePlanetMath.getRadiusBlocks(settings.diameterChunks()) || body.rounding() != settings.edgeRounding())
+			throw new IllegalArgumentException("Planet and terrain disagree: " + body.id());
+		var layout = overworld(settings, settings.edgeRounding());
+		layout.configureBody(body);
+		return layout;
+	}
+
 	private static SeamLayout overworld(CubeSettings settings, int rounding) {
 		int[] depths = settings.layerDepths();
 		SeamLayout layout = new SeamLayout(CubePlanetMath.getRadiusBlocks(settings.diameterChunks()), CubePlanetMath.TOP_SURFACE_Y,
