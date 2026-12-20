@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /**
  * Body-local solar time from the shared ephemeris. Each position samples vanilla timelines at its own solar phase,
- * so sky brightness, mobs and beds agree with the physical sun. The planet's un-tilted diagonal spin retains the
- * 24,000-tick solar cycle; the tidally locked moon follows its slower solar day.
+ * so sky brightness, mobs and beds agree with the physical sun. The 24,000-tick timeline describes a complete
+ * lighting cycle regardless of how many shared ticks the body takes to turn.
  */
 public final class CubeTime {
 	public static final int DAY_TICKS = 24000;
@@ -131,7 +131,7 @@ public final class CubeTime {
 		return point == null ? ticks : localTicks(level, point, ticks);
 	}
 
-	private static Vec3 surfaceNormal(TerrainPoint point) {
+	public static Vec3 surfaceNormal(TerrainPoint point) {
 		double inner = Math.max(1, point.layout().radius - EDGE_BLEND);
 		var p = point.local();
 		var n = new Vec3(beyond(p.x, inner), beyond(p.y, inner), beyond(p.z, inner));

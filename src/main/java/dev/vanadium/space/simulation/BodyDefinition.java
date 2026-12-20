@@ -47,6 +47,10 @@ public record BodyDefinition(String id, String name, Kind kind, String parent, d
 		return new BodyDefinition(id, name, kind, parent, radius, rounding, mass, seed, material, position, velocity, spin, orientation);
 	}
 
+	public BodyDefinition withSeed(long seed) {
+		return new BodyDefinition(id, name, kind, parent, radius, rounding, mass, seed, material, position, velocity, spin, orientation);
+	}
+
 	public BodyDefinition withProperties(String name, double radius, double rounding, double gravity, Material material) {
 		return new BodyDefinition(id, name, kind, parent, radius, rounding, gravity * radius * radius,
 			seed, material, position, velocity, spin, orientation);

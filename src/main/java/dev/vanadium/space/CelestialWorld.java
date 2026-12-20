@@ -2,6 +2,7 @@ package dev.vanadium.space;
 
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.gravity.GravityEntityAccess;
+import dev.vanadium.network.CubeNetworking;
 import dev.vanadium.seam.SeamInteraction;
 import dev.vanadium.seam.TrackedEntities;
 import net.minecraft.core.registries.Registries;
@@ -63,6 +64,14 @@ public final class CelestialWorld {
 	public static void clear(MinecraftServer server) { SYSTEMS.remove(server); }
 	public static void install(MinecraftServer server, CelestialSystem system) { SYSTEMS.put(server, system); }
 
+	public static void receiveLayers(CubeNetworking.PlanetLayersPayload layers) {
+		if (!(client instanceof DynamicCelestialSystem dynamic)) return;
+		var body = dynamic.simulation().initial().body(layers.id());
+		var settings = dev.vanadium.worldgen.CubeSettings.DEFAULT.withDiameterChunks((int) (body.radius() / 8))
+			.withEdgeRounding((int) body.rounding()).withLayerDepths(layers.deepslate(), layers.core());
+		SeamLayout.setClientBody(SolarWorld.dimension(body.id()), SeamLayout.planet(settings, body));
+	}
+
 	public static void receiveSimulation(String json, double clock) {
 		var simulation = dev.vanadium.space.simulation.SimulationJson.simulation(json);
 		if (client instanceof DynamicCelestialSystem dynamic) {
@@ -99,9 +108,10 @@ public final class CelestialWorld {
 								String.format(java.util.Locale.ROOT, "%.1f", b.radius())), false);
 						return 1;
 					}
+					double solarDay = 1 / (1 / system.spinPeriod - 1 / system.year);
 					command.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(String.format(java.util.Locale.ROOT,
-						"Solar day: 24,000 ticks. Year: %.1f days. Moon: %d blocks wide, %d-block rounding, 1/6 gravity, orbit radius %.0f blocks.",
-						system.yearDays, system.moonRadius * 2, system.moonRounding, system.lunarRadius)), false);
+						"Solar day: %,.0f ticks. Year: %.1f shared days. Moon: %d blocks wide, %d-block rounding, 1/6 gravity, orbit radius %.0f blocks.",
+						solarDay, system.yearDays, system.moonRadius * 2, system.moonRounding, system.lunarRadius)), false);
 					return 1;
 				})
 				.then(net.minecraft.commands.Commands.literal("moon").executes(command -> MoonLanding.teleport(command.getSource())))
@@ -133,7 +143,8 @@ public final class CelestialWorld {
 	}
 
 	public static dev.vanadium.network.CubeNetworking.CelestialPayload payload(CelestialSystem system) {
-		return new dev.vanadium.network.CubeNetworking.CelestialPayload(system.planetRadius, system.planetRounding, system.seed, system.yearDays, system.phaseDays, system.moonOrbit());
+		return new dev.vanadium.network.CubeNetworking.CelestialPayload(system.planetRadius, system.planetRounding, system.seed,
+			system.yearDays, system.phaseDays, system.moonOrbit(), system.rotationPeriodScale);
 	}
 
 	public static CelestialSystem.Body body(SeamLayout layout) {

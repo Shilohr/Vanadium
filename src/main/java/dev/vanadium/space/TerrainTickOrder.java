@@ -43,7 +43,8 @@ public final class TerrainTickOrder {
 	public static @Nullable TerrainTickOrder forLevel(ServerLevel level) {
 		if (level.dimension() == Level.OVERWORLD && SolarWorld.draft(level) != null)
 			return new TerrainTickOrder(level.getServer().getWorldPath(LevelResource.ROOT));
-		if (level.getChunkSource().getGenerator() instanceof BodyChunkGenerator)
+		var generator = level.getChunkSource().getGenerator();
+		if (generator instanceof BodyChunkGenerator || generator instanceof dev.vanadium.worldgen.CubeSettings.Holder holder && holder.vanadium$planet() != null)
 			return ((LevelClock) level.getServer().overworld()).vanadium$tickOrder();
 		return null;
 	}

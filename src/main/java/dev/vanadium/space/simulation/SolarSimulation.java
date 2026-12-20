@@ -55,6 +55,28 @@ public final class SolarSimulation {
 	}
 	public OrbitalBody star() { return bodies.stream().filter(b -> b.definition.kind() == BodyDefinition.Kind.STAR).findFirst().orElseThrow(); }
 
+	/** Only the original home/Moon pair can have the stale creation-editor orbit. Never replay an impact. */
+	public boolean repairMoonOrbit() {
+		var home = body("home");
+		var moon = body("moon");
+		if (home == null || moon == null || !initialIds.contains("moon")
+			|| moon.definition.kind() != BodyDefinition.Kind.MOON || !moon.definition.parent().equals("home")) return false;
+		var original = initial.body("moon");
+		var parent = initial.body("home");
+		if (original.position().distanceTo(parent.position()) >= MoonOrbits.minimum(parent, original) - 1e-6
+			|| moon.position.distanceTo(home.position) >= MoonOrbits.minimum(home.definition, moon.definition) - 1e-6) return false;
+
+		var fit = MoonOrbits.fit(currentMotion(home), currentMotion(moon), bodies.stream().map(SolarSimulation::currentMotion).toList());
+		moon.position = fit.position();
+		moon.velocity = fit.velocity();
+		return true;
+	}
+
+	private static BodyDefinition currentMotion(OrbitalBody body) {
+		var b = body.definition;
+		return b.withMotion(body.position, body.velocity, b.spin(), b.orientation());
+	}
+
 	public OrbitalBody latestSource(String id) {
 		var index = latestSourceEvent.get(id);
 		if (index != null) {

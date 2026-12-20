@@ -80,7 +80,7 @@ final class SeamLayoutRegistry {
 	void setClientMoon(@Nullable SeamLayout moon) { clientMoon = moon; }
 	@Nullable SeamLayout clientPlanet() { return clientOverworld; }
 
-	void addClientBody(ResourceKey<Level> dimension, SeamLayout layout) { clientBodies.putIfAbsent(dimension, layout); }
+	void addClientBody(ResourceKey<Level> dimension, SeamLayout layout) { clientBodies.put(dimension, layout); }
 	void ensureClientBody(ResourceKey<Level> dimension, BodyDefinition definition) {
 		clientBodies.computeIfAbsent(dimension, ignored -> SeamLayout.body(definition));
 	}

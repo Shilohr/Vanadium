@@ -97,6 +97,7 @@ public abstract class MinecraftServerMixin implements CubeSaveState.Holder, Terr
 
 	@Inject(method = "createLevels", at = @At("TAIL"))
 	private void vanadium$initializeLevels(CallbackInfo ci) {
+		dev.vanadium.space.SolarWorld.mountPlanets((MinecraftServer) (Object) this);
 		for (ServerLevel level : ((MinecraftServer) (Object) this).getAllLevels()) {
 			dev.vanadium.space.CelestialWorld.initialize(level);
 			SeamLayout.registerServerLevel(level);
@@ -122,9 +123,23 @@ public abstract class MinecraftServerMixin implements CubeSaveState.Holder, Terr
 		}
 		ChunkPos spawn = ChunkPos.containing(this.selectLevelLoadFocusPos().pos());
 		CubePregen pregen = CubePregen.start(level, layout, CubeSettings.of(level.getChunkSource().getGenerator()), spawn);
-		if (pregen == null) {
-			return;
+		if (pregen != null) vanadium$generateCube(pregen, planet, ci);
+		for (var other : ((MinecraftServer) (Object) this).getAllLevels()) {
+			if (ci.isCancelled()) return;
+			if (!(other.getChunkSource().getGenerator() instanceof CubeSettings.Holder holder) || holder.vanadium$planet() == null) continue;
+			var settings = CubeSettings.of(other.getChunkSource().getGenerator());
+			var cube = SeamLayout.of(other);
+			var face = new ChunkPos(cube.offsetX(settings.spawnFaceIndex()) >> 4, 0);
+			var next = CubePregen.start(other, cube, settings, face);
+			if (next != null) {
+				CubePregen.track(other, cube, settings);
+				vanadium$generateCube(next, CompletableFuture.completedFuture(null), ci);
+			}
 		}
+	}
+
+	@Unique
+	private void vanadium$generateCube(CubePregen pregen, CompletableFuture<?> planet, CallbackInfo ci) {
 		vanadium$LOGGER.info("Generating {} chunk columns of the cube before the first player joins", pregen.total());
 		long start = Util.getMillis();
 		long lastLog = start;

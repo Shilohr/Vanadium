@@ -106,6 +106,10 @@ public final class TerrainStorage {
 			if (dimension == Level.OVERWORLD) terrain = "body/home";
 			else if (dimension == Level.NETHER) terrain = "nether/home";
 			else if (dimension == CelestialWorld.MOON) terrain = solar ? "legacy/moon" : "body/moon";
+			else if (level.getChunkSource().getGenerator() instanceof dev.vanadium.worldgen.CubeSettings.Holder holder
+					&& holder.vanadium$planet() != null && dimension == SolarWorld.dimension(layout.body.id())) {
+				terrain = "body/" + layout.body.id();
+			}
 			else if (level.getChunkSource().getGenerator() instanceof BodyChunkGenerator body && dimension == SolarWorld.dimension(body.definition.id())) {
 				terrain = "body/" + body.definition.id();
 				envelope = new TerrainEnvelope(body.definition.radius(), body.definition.rounding());

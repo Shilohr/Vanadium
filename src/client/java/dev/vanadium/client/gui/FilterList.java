@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Checkbox;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -38,7 +39,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private static final Identifier CHECKBOX = Identifier.withDefaultNamespace("widget/checkbox");
 	private static final Identifier CHECKBOX_SELECTED = Identifier.withDefaultNamespace("widget/checkbox_selected");
 	private static final int PRESENT_COLOR = 0xFFFFFFFF;
-	private static final int ABSENT_COLOR = 0xFF707070;
+	private static final int ABSENT_COLOR = 0xFF9AA8B6;
 	private static final int HAS_MARK_COLOR = 0xFF55AA55;
 	private static final int RATE_COLOR = 0xFFB0A060;
 	private static final int NO_HITS_COLOR = 0xFFCC5555;
@@ -47,6 +48,8 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private final Runnable onChange;
 	private final Function<T, Component> names;
 	private final @Nullable ToIntFunction<T> swatches;
+	private final List<Row> rows = new ArrayList<>();
+	private final EditBox filter;
 	private Component title = Component.empty();
 	private @Nullable Set<T> present;
 	private @Nullable ToDoubleFunction<T> rates;
@@ -70,9 +73,27 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		this.names = names;
 		this.swatches = swatches;
 		this.onChange = onChange;
-		this.addEntry(new Heading(), minecraft.font.lineHeight + 8);
+		Component hint = Component.translatable("vanadium_worlds.world_editor.filter");
+		this.filter = new EditBox(minecraft.font, 100, 18, hint);
+		this.filter.setHint(hint);
+		this.filter.setResponder(this::filterRows);
 		Collator collator = Collator.getInstance(Locale.getDefault());
-		items.stream().map(Row::new).sorted(Comparator.comparing(row -> row.name.getString(), collator)).forEach(this::addEntry);
+		items.stream().map(Row::new).sorted(Comparator.comparing(row -> row.name.getString(), collator)).forEach(rows::add);
+		filterRows("");
+	}
+
+	EditBox filterBox() { return filter; }
+
+	/** Filtering only changes visible rows. Hidden requirements and face selections stay checked. */
+	private void filterRows(String text) {
+		String query = text.strip().toLowerCase(Locale.ROOT);
+		setSelected(null);
+		clearEntries();
+		addEntry(new Heading(), minecraft.font.lineHeight + 8);
+		for (Row row : rows) {
+			if (row.name.getString().toLowerCase(Locale.ROOT).contains(query)) addEntry(row);
+		}
+		setScrollAmount(0);
 	}
 
 	/** Shows the id of an item on hover, so two mods with the same name can be told apart. */
@@ -82,7 +103,9 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 
 	/** Adds an item that every world has at the bottom of the list. */
 	void addFixed(T item) {
-		this.addEntry(new Row(item, true));
+		Row row = new Row(item, true);
+		rows.add(row);
+		this.addEntry(row);
 	}
 
 	/** A disabled list shows every row in gray, without marks, and its check boxes do not change. */
@@ -157,7 +180,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
 			Font font = FilterList.this.minecraft.font;
 			graphics.text(
-				font, FilterList.this.title.copy().withStyle(ChatFormatting.UNDERLINE), this.getContentX(), this.getContentY() + 4,
+				font, getNarration().copy().withStyle(ChatFormatting.UNDERLINE), this.getContentX(), this.getContentY() + 4,
 				FilterList.this.disabled ? ABSENT_COLOR : PRESENT_COLOR
 			);
 		}
@@ -174,7 +197,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 
 		@Override
 		public Component getNarration() {
-			return FilterList.this.title;
+			return FilterList.this.getItemCount() == 1 ? Component.translatable("vanadium_worlds.world_editor.filter.empty") : FilterList.this.title;
 		}
 	}
 

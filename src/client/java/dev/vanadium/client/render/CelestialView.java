@@ -41,6 +41,7 @@ public final class CelestialView {
 	private static CelestialSystem system, meshSystem;
 	private static SeamLayout observerLayout;
 	private static Body observer;
+	private static boolean inSpace;
 	private static double ticks;
 	private static Vec3 camera = Vec3.ZERO;
 	private static Matrix3f face = new Matrix3f(), stars = new Matrix3f(), solar = new Matrix3f();
@@ -137,7 +138,9 @@ public final class CelestialView {
 		observer = CelestialWorld.body(observerLayout);
 		ticks = time;
 		camera = CelestialWorld.local(observerLayout, storage);
-		int[] m = observerLayout.rotation(observerLayout.regionOfX((int) Math.floor(storage.x)));
+		int region = observerLayout.regionOfX((int) Math.floor(storage.x));
+		inSpace = region == SeamLayout.SPACE;
+		int[] m = observerLayout.rotation(region);
 		face.set(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]);
 		stars = CubeTime.stars(level, storage, time);
 		solar = CubeTime.celestial(level, storage, time);
@@ -229,7 +232,12 @@ public final class CelestialView {
 		var turn = system.rotation(body, ticks).conjugate().mul(system.rotation(observer, ticks));
 		Matrix4f frame = new Matrix4f().rotation(new Quaternionf(turn)).mul(new Matrix4f().set(face))
 			.setTranslation(vector(localCamera));
-		if (!planet && body.equals(observer)) frame.m33(-Math.max(16, (net.minecraft.client.Minecraft.getInstance().options.renderDistance().get() - 1) * 16));
+		// The heightfield joins the tops of plants and roofs with solid triangles. Inside the
+		// chunk range only blocks should draw. Leave a chunk of overlap at the far boundary.
+		// The sign retains the vertex shader's existing inset for non-home bodies.
+		int near = body.equals(observer) && !inSpace
+			? Math.max(1, net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance() - 1) * 16 : 0;
+		frame.m33(planet ? near : -near);
 		float sunlight = (float) system.sunlight(body, Vec3.ZERO, ticks);
 		// The affine matrix's unused bottom row carries lunar emission independently of its pose.
 		if (!planet) frame.m03(moonGlow() * sunlight);

@@ -76,9 +76,8 @@ final class SolarBodyTree extends AbstractWidget {
 		}
 		g.disableScissor();
 		setTooltip(hovered == null ? null : Tooltip.create(SolarEditorState.text("tree.entry",
-			editor.value(hovered.body.id(), SolarEditorState.Field.NAME), hovered.body.id()).copy()
-			.append(hovered.body.id().equals("home") ? "\n" + SolarEditorState.text("starting_world").getString() : "")));
-		setMessage(SolarEditorState.text("tree.narration", editor.value(selected, SolarEditorState.Field.NAME)));
+			editor.bodyLabel(hovered.body.id()), hovered.body.id())));
+		setMessage(SolarEditorState.text("tree.narration", editor.bodyLabel(selected)));
 	}
 	@Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
 		var rows = rows(); int index = offset + (int) (event.y() - getY()) / ROW;

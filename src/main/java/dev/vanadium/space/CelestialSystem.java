@@ -8,6 +8,8 @@ import org.joml.Vector3d;
 /** Analytic, double-precision ephemerides. Coordinates are heliocentric; terrain coordinates stay body-local. */
 public class CelestialSystem {
 	public static final double DAY = 24000.0;
+	/** New worlds turn more slowly without rescaling the shared clock or either orbit. */
+	public static final int DEFAULT_ROTATION_PERIOD_SCALE = 2;
 	public static final double YEAR_DAYS = 96.0;
 	public static final double PHASE_DAYS = 8.0;
 	public static final double MOON_RATIO = 3474.8 / 12742.0;
@@ -35,6 +37,8 @@ public class CelestialSystem {
 	public final int planetRadius, moonRadius, planetRounding, moonRounding;
 	public final long seed;
 	public final double yearDays, phaseDays, year, lunarPeriod, spinPeriod, planetMu, moonMu, sunMu, solarRadius, lunarRadius, sunRadius;
+	public final int rotationPeriodScale;
+	private final double moonSpinPeriod;
 	private final Quaterniond lunarPlane;
 
 	public CelestialSystem(int radius, int rounding, long seed) {
@@ -46,8 +50,13 @@ public class CelestialSystem {
 	}
 
 	public CelestialSystem(int radius, int rounding, long seed, double yearDays, double phaseDays, LunarOrbit moon) {
+		this(radius, rounding, seed, yearDays, phaseDays, moon, 1);
+	}
+
+	public CelestialSystem(int radius, int rounding, long seed, double yearDays, double phaseDays, LunarOrbit moon, int rotationPeriodScale) {
 		if (radius < 15 || rounding < 2 || rounding >= radius || !Double.isFinite(yearDays)
-			|| yearDays < 32 || !Double.isFinite(phaseDays) || phaseDays < 2 || phaseDays > yearDays / 4) {
+			|| yearDays < 32 || !Double.isFinite(phaseDays) || phaseDays < 2 || phaseDays > yearDays / 4
+			|| rotationPeriodScale < 1 || rotationPeriodScale > 2) {
 			throw new IllegalArgumentException("Invalid celestial dimensions or periods");
 		}
 		this.planetRadius = radius;
@@ -61,7 +70,9 @@ public class CelestialSystem {
 		this.phaseDays = phaseDays;
 		this.year = DAY * yearDays;
 		this.lunarPeriod = DAY / (1.0 / phaseDays + 1.0 / yearDays);
-		this.spinPeriod = DAY / (1.0 + 1.0 / yearDays);
+		this.rotationPeriodScale = rotationPeriodScale;
+		this.spinPeriod = rotationPeriodScale * DAY / (1.0 + 1.0 / yearDays);
+		this.moonSpinPeriod = rotationPeriodScale * lunarPeriod;
 		this.planetMu = 0.08 * radius * (double) radius;
 		this.moonMu = 0.08 * MOON_GRAVITY * moonRadius * (double) moonRadius;
 		this.sunMu = planetMu * 332946.0;
@@ -112,16 +123,20 @@ public class CelestialSystem {
 		if (body == Body.PLANET) {
 			return new Quaterniond().rotationAxis(Math.PI / 2 - phase(ticks, spinPeriod), AXIS.x, AXIS.y, AXIS.z);
 		}
-		Vec3 towardPlanet = rotate(lunarPlane, circle(ticks, lunarPeriod, 1)).reverse();
+		// The near face points at the planet at tick zero. Only the original 1× spin stays locked.
+		Vec3 up = rotate(lunarPlane, circle(ticks, moonSpinPeriod, 1)).reverse();
 		Vec3 north = rotate(lunarPlane, AXIS);
-		Vec3 side = towardPlanet.cross(north).normalize();
+		Vec3 side = up.cross(north).normalize();
 		return new Quaterniond().setFromNormalized(new Matrix3d(
-			side.x, side.y, side.z, towardPlanet.x, towardPlanet.y, towardPlanet.z, north.x, north.y, north.z)).rotateY(-Math.PI / 4);
+			side.x, side.y, side.z, up.x, up.y, up.z, north.x, north.y, north.z)).rotateY(-Math.PI / 4);
+	}
+
+	private double spinSpeed(Body body) {
+		return -2 * Math.PI / (body == Body.PLANET ? spinPeriod : moonSpinPeriod);
 	}
 
 	public Vec3 angularVelocity(Body body) {
-		return body == Body.PLANET ? AXIS.scale(-2 * Math.PI / spinPeriod)
-			: rotate(lunarPlane, AXIS).scale(-2 * Math.PI / lunarPeriod);
+		return (body == Body.PLANET ? AXIS : rotate(lunarPlane, AXIS)).scale(spinSpeed(body));
 	}
 
 	public Vec3 toSpace(Body body, Vec3 local, double ticks) {
@@ -157,15 +172,12 @@ public class CelestialSystem {
 	}
 
 	public Vec3 spinVelocity(Body body, Vec3 local) {
-		Vec3 axis = body == Body.PLANET ? AXIS : MOON_AXIS;
-		double speed = -2 * Math.PI / (body == Body.PLANET ? spinPeriod : lunarPeriod);
-		return axis.cross(local).scale(speed);
+		return axis(body, 0).cross(local).scale(spinSpeed(body));
 	}
 
 	/** Acceleration in rotating body coordinates, with the clock rate applied to both rotation terms. */
 	public Vec3 frameAcceleration(Body body, Vec3 local, Vec3 velocity, double ticks, double rate) {
-		Vec3 omega = body == Body.PLANET ? AXIS.scale(-2 * Math.PI / spinPeriod * rate)
-			: MOON_AXIS.scale(-2 * Math.PI / lunarPeriod * rate);
+		Vec3 omega = axis(body, ticks).scale(spinSpeed(body) * rate);
 		Vec3 translation = rotate(rotation(body, ticks).conjugate(), acceleration(body, ticks)).scale(1 - rate * rate);
 		return tides(body, local, ticks).add(translation).subtract(omega.cross(velocity).scale(2))
 			.subtract(omega.cross(omega.cross(local)));

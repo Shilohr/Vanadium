@@ -3,9 +3,10 @@ package dev.vanadium.space;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.gravity.GravityEntityAccess;
-import dev.vanadium.seam.SeamInteraction;
-import dev.vanadium.time.CubeTime;
+import dev.vanadium.space.simulation.CollisionModel;
 import dev.vanadium.terrain.TerrainFace;
+import dev.vanadium.terrain.TerrainPoint;
+import dev.vanadium.time.CubeTime;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,13 +29,19 @@ final class MoonLanding {
 	private MoonLanding() {}
 
 	static int teleport(CommandSourceStack source) throws CommandSyntaxException {
+		ServerPlayer player = source.getPlayerOrException();
 		var solar = SolarWorld.of(source.getServer());
 		if (solar != null) {
 			String id = solar.simulation().body("moon") != null ? "moon" : solar.simulation().bodies().stream()
 				.filter(b -> b.definition.landable() && !b.id().equals("home")).map(b -> b.id()).findFirst().orElse("");
+			if (solar.repairMoonOrbit()) {
+				var moon = solar.simulation().body("moon");
+				long distance = Math.round(moon.position.distanceTo(solar.simulation().body("home").position));
+				source.sendSuccess(() -> Component.literal("Repaired " + moon.definition.name()
+					+ "'s orbit: " + distance + " blocks from the parent center."), true);
+			}
 			return teleport(source, id);
 		}
-		ServerPlayer player = source.getPlayerOrException();
 		ServerLevel moon = source.getServer().getLevel(CelestialWorld.MOON);
 		CelestialSystem system = CelestialWorld.of(source.getServer().overworld());
 		SeamLayout layout = moon == null ? null : SeamLayout.of(moon);
@@ -42,21 +49,7 @@ final class MoonLanding {
 			source.sendFailure(Component.literal("This world has no Vanadium moon."));
 			return 0;
 		}
-		double ticks = CelestialWorld.ticks(moon);
-		Vec3 landing = find(moon, player, system, layout, ticks);
-		if (landing == null) {
-			source.sendFailure(Component.literal("No clear sunlit landing spot is available on the moon right now."));
-			return 0;
-		}
-		player.stopFallFlying();
-		ServerPlayer arrived = player.teleport(new TeleportTransition(moon, landing, Vec3.ZERO,
-			player.getYRot(), 0, entity -> {
-				entity.resetFallDistance();
-				((GravityEntityAccess) entity).vanadium$setSpaceFace(-1);
-			}));
-		if (arrived == null) return 0;
-		source.sendSuccess(() -> Component.literal("Teleported to the moon's sunlit surface."), true);
-		return 1;
+		return land(source, player, moon, system, layout, CelestialWorld.ticks(moon), null, "Moon");
 	}
 
 	static int teleport(CommandSourceStack source, String id) throws CommandSyntaxException {
@@ -67,60 +60,66 @@ final class MoonLanding {
 			return 0;
 		}
 		ServerPlayer player = source.getPlayerOrException();
-		ServerLevel destination = world.ensureLevel(id);
-		Vec3 spot = null;
-		var layout = SeamLayout.of(destination);
-		double time = world.simulation().ticks();
-		if (destination.getChunkSource().getGenerator() instanceof BodyChunkGenerator) {
-			for (var column : candidates(world.system(), layout, time)) {
-				int face = layout.faceIndexAt(column.getX());
-				var floor = world.surfaceAt(id, TerrainFace.values()[face], column.getX() - layout.offsetX(face), column.getZ());
-				if (floor == null) continue;
-				var level = source.getServer().getLevel(floor.dimension());
-				Vec3 feet = clearLanding(level, player, floor.pos());
-				if (feet == null) continue;
-				destination = level;
-				spot = feet;
-				break;
-			}
-		} else spot = find(destination, player, world.system(), layout, time);
-		if (spot == null) {
-			source.sendFailure(Component.literal("No clear sunlit landing spot on " + body.definition.name()));
+		var parent = world.simulation().body(body.definition.parent());
+		if (parent != null && CollisionModel.touching(parent, body)) {
+			source.sendFailure(Component.literal(body.definition.name() + " overlaps " + parent.definition.name() + "."));
 			return 0;
 		}
-		world.send(player);
-		player.stopFallFlying();
-		player.teleport(new TeleportTransition(destination, spot, Vec3.ZERO, player.getYRot(), 0, arrived -> {
-			arrived.resetFallDistance();
-			((GravityEntityAccess) arrived).vanadium$setSpaceFace(-1);
-		}));
-		source.sendSuccess(() -> Component.literal("Landed on " + body.definition.name() + " [" + id + "]"), true);
-		return 1;
+		ServerLevel destination = world.ensureLevel(id);
+		return land(source, player, destination, world.system(), SeamLayout.of(destination),
+			world.simulation().ticks(), world, body.definition.name());
 	}
 
-	private static @Nullable Vec3 find(ServerLevel moon, ServerPlayer player, CelestialSystem system,
-			SeamLayout layout, double ticks) {
-		for (BlockPos column : candidates(system, layout, ticks)) {
-			if (!moon.getWorldBorder().isWithinBounds(column)) continue;
-			// Check the saved/generated column, not just the analytic terrain: a player may have built here.
-			// Level#getHeight returns the minimum Y for an unloaded chunk, so explicitly load the destination.
-			var chunk = moon.getChunk(column);
-			int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX() & 15, column.getZ() & 15) + 1;
-			if (y <= moon.getMinY() || y + 2 > moon.getMaxY()) continue;
-			BlockPos floor = new BlockPos(column.getX(), y - 1, column.getZ());
-			var feet = clearLanding(moon, player, floor);
-			if (feet != null && brightness(system, layout, feet, ticks) > 0) return feet;
+	private static int land(CommandSourceStack source, ServerPlayer player, ServerLevel destination,
+			CelestialSystem system, SeamLayout layout, double ticks, @Nullable SolarWorld world, String name) {
+		var columns = candidates(system, layout, ticks);
+		boolean daylight = false;
+		for (var column : columns) {
+			ServerLevel level = destination;
+			BlockPos floor;
+			if (world != null && destination.getChunkSource().getGenerator() instanceof BodyChunkGenerator) {
+				int face = layout.faceIndexAt(column.getX());
+				var surface = world.surfaceAt(layout.body.id(), TerrainFace.values()[face], column.getX() - layout.offsetX(face), column.getZ());
+				if (surface == null) continue;
+				level = source.getServer().getLevel(surface.dimension());
+				floor = surface.pos();
+			} else {
+				if (!level.getWorldBorder().isWithinBounds(column)) continue;
+				// Level#getHeight returns minimum Y for an unloaded chunk. Read actual terrain, including builds.
+				var chunk = level.getChunk(column);
+				int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX() & 15, column.getZ() & 15);
+				floor = new BlockPos(column.getX(), y, column.getZ());
+			}
+			if (floor.getY() < level.getMinY() || floor.getY() + 3 > level.getMaxY()) continue;
+			Vec3 feet = Vec3.atBottomCenterOf(floor.above()).add(0, 0.05, 0);
+			var point = TerrainPoint.at(level, feet);
+			if (point == null || brightness(system, point, ticks) <= 0) continue;
+			daylight = true;
+			if (!clearLanding(level, player, floor, feet)) continue;
+			if (world != null) world.send(player);
+			player.stopFallFlying();
+			var arrived = player.teleport(new TeleportTransition(level, feet, Vec3.ZERO, player.getYRot(), 0, entity -> {
+				entity.resetFallDistance();
+				((GravityEntityAccess) entity).vanadium$setSpaceFace(-1);
+			}));
+			if (arrived == null) return 0;
+			source.sendSuccess(() -> Component.literal(world == null ? "Teleported to the moon's sunlit surface."
+				: "Landed on " + name + " [" + layout.body.id() + "]"), true);
+			return 1;
 		}
-		return null;
+		String message = daylight ? "No clear, dry ground at the sunlit landing sites on " + name + "."
+			: system.sunlight(layout.body, Vec3.ZERO, ticks) < 0.05 ? name + " is eclipsed. Try again later."
+			: "No landing site on " + name + " has enough daylight right now.";
+		source.sendFailure(Component.literal(message));
+		return 0;
 	}
 
-	private static @Nullable Vec3 clearLanding(ServerLevel level, ServerPlayer player, BlockPos floor) {
+	private static boolean clearLanding(ServerLevel level, ServerPlayer player, BlockPos floor, Vec3 feet) {
 		var state = level.getBlockState(floor);
-		if (!state.getFluidState().isEmpty() || !state.isFaceSturdy(level, floor, Direction.UP)) return null;
-		Vec3 feet = Vec3.atBottomCenterOf(floor.above()).add(0, 0.05, 0);
+		if (!state.getFluidState().isEmpty() || !state.isFaceSturdy(level, floor, Direction.UP)) return false;
 		var box = player.getDimensions(Pose.STANDING).makeBoundingBox(feet);
 		return level.getWorldBorder().isWithinBounds(box) && level.noCollision(player, box) && !level.containsAnyLiquid(box)
-			&& level.canSeeSky(floor.above()) ? feet : null;
+			&& level.canSeeSky(floor.above());
 	}
 
 	/** Rank inset face patches by real solar elevation and eclipse visibility before loading any chunks. */
@@ -130,11 +129,12 @@ final class MoonLanding {
 	}
 
 	static List<BlockPos> candidates(CelestialSystem system, SeamLayout layout, double ticks) {
-		int inset = (int) Math.max(0, Math.min(layout.radius * 0.5, layout.radius - layout.edgeRounding() - 4));
+		int inset = Math.min(layout.radius / 2, Math.max(1, layout.radius - layout.edgeRounding() - 4));
+		int[] offsets = {0, -inset, inset, -inset / 2, inset / 2};
 		var columns = new LinkedHashSet<BlockPos>();
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
-			for (int x : new int[] {0, -inset, inset}) {
-				for (int z : new int[] {0, -inset, inset}) {
+			for (int x : offsets) {
+				for (int z : offsets) {
 					columns.add(new BlockPos(layout.offsetX(face) + x, layout.surfaceY, z));
 				}
 			}
@@ -151,15 +151,17 @@ final class MoonLanding {
 
 	static double brightness(CelestialSystem system, SeamLayout layout, Vec3 storage, double ticks) {
 		int face = layout.regionOfX(net.minecraft.util.Mth.floor(storage.x));
-		Vec3 local = layout.cubeOffset(face, storage.x, storage.y, storage.z);
-		double[] up = CubeTime.surfaceNormal(layout, storage.x, storage.y, storage.z);
-		Vec3 normal = SeamInteraction.rotate(layout.rotation(face), new Vec3(up[0], up[1], up[2]).normalize());
-		Vec3 sun = system.sunDirection(layout.body, local, ticks);
+		return brightness(system, new TerrainPoint(layout, face, layout.cubeOffset(face, storage.x, storage.y, storage.z)), ticks);
+	}
+
+	private static double brightness(CelestialSystem system, TerrainPoint point, double ticks) {
+		var layout = point.layout();
+		Vec3 sun = system.sunDirection(layout.body, point.local(), ticks);
 		// On tiny moons the regional lighting normal can blend well into a flat face. Require daylight above
 		// both that normal and the actual landing face, rather than accepting sunlight from behind its blocks.
-		double elevation = Math.min(normal.dot(sun), layout.faceDown(face).reverse().dot(sun));
+		double elevation = Math.min(CubeTime.surfaceNormal(point).dot(sun), layout.faceDown(point.region()).reverse().dot(sun));
 		if (elevation < 0.25) return 0;
-		double visible = system.sunlight(layout.body, local, ticks);
+		double visible = system.sunlight(layout.body, point.local(), ticks);
 		return visible < 0.05 ? 0 : elevation * visible;
 	}
 }

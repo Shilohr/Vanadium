@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.vanadium.cube.CubePlanetMath;
 import dev.vanadium.cube.SeamLayout;
+import dev.vanadium.space.simulation.BodyDefinition;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -217,6 +218,16 @@ public record CubeSettings(
 		@Nullable CubeSettings vanadium$settings();
 
 		void vanadium$setSettings(@Nullable CubeSettings settings);
+
+		/** Only the save's Overworld owns this table. An absent entry means procedural terrain. */
+		Map<String, CubeSettings> vanadium$planetWorlds();
+
+		void vanadium$setPlanetWorlds(Map<String, CubeSettings> worlds);
+
+		/** Only a mounted secondary cube has an owner. Its seed is needed before the chunk map exists. */
+		@Nullable BodyDefinition vanadium$planet();
+
+		void vanadium$setPlanet(BodyDefinition body);
 
 		/** The cube of this generator, set when its level makes the random state. Null before that and for other generators. */
 		@Nullable SeamLayout vanadium$layout();

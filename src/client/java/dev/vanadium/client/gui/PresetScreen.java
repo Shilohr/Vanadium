@@ -14,15 +14,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * The presets of the Customize screen, as a list like the Superflat presets. As there, the box at the top holds the
- * code of the current filters and climate, or of the selected preset, and Use Preset uses the code in the box, so a
- * pasted code works too. The player can save the code in the box under a name, and delete a saved preset.
- */
+/** The overview, Save and Use Preset all describe the same code, including pasted presets. */
 final class PresetScreen extends Screen {
-	private static final Component SHARE_TEXT = Component.translatable("createWorld.customize.presets.share");
-	private static final Component LIST_TEXT = Component.translatable("createWorld.customize.presets.list");
-	private static final int LABEL_COLOR = 0xFFA0A0A0;
+	private static final Component SHARE_TEXT = Component.translatable("vanadium_worlds.customize.presets.share");
 	private final Screen parent;
 	private final List<CustomizeVanadiumScreen.Preset> builtIn;
 	private final List<CustomizeVanadiumScreen.Preset> saved = PresetStore.load();
@@ -35,6 +29,8 @@ final class PresetScreen extends Screen {
 	private Button useButton;
 	private Button saveButton;
 	private Button deleteButton;
+	private Component climate = Component.empty();
+	private Component requirements = Component.empty();
 
 	PresetScreen(Screen parent, List<CustomizeVanadiumScreen.Preset> builtIn, CustomizeVanadiumScreen.Preset current, Consumer<CustomizeVanadiumScreen.Preset> onUse) {
 		super(Component.translatable("vanadium_worlds.customize.presets.title"));
@@ -44,19 +40,20 @@ final class PresetScreen extends Screen {
 		this.code = PresetStore.code(current);
 	}
 
-	/** The layout of the Superflat presets screen, with a row for the name box, Save and Delete above the buttons. */
 	@Override
 	protected void init() {
-		this.codeBox = this.addRenderableWidget(new EditBox(this.font, 50, 40, this.width - 100, 20, SHARE_TEXT));
+		this.list = this.addRenderableWidget(new PresetList());
+		int left = this.width / 2 - 155;
+		this.codeBox = this.addRenderableWidget(new EditBox(this.font, left, this.height - 77, 310, 20, SHARE_TEXT));
 		this.codeBox.setMaxLength(32768);
 		this.codeBox.setValue(this.code);
 		this.codeBox.moveCursorToStart(false);
 		this.codeBox.setResponder(text -> {
 			this.code = text;
+			PresetList.Row selected = this.list.getSelected();
+			if (selected != null && !text.equals(PresetStore.code(selected.preset))) this.list.setSelected(null);
 			this.updateButtons();
 		});
-		this.list = this.addRenderableWidget(new PresetList());
-		int left = this.width / 2 - 155;
 		this.nameBox = this.addRenderableWidget(new EditBox(this.font, left, this.height - 52, 150, 20, Component.translatable("vanadium_worlds.customize.presets.name")));
 		this.nameBox.setHint(Component.translatable("vanadium_worlds.customize.presets.name"));
 		this.nameBox.setValue(this.name);
@@ -77,14 +74,27 @@ final class PresetScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+		graphics.fill(0, 0, width, height, 0xff101b2b);
 		super.extractRenderState(graphics, mouseX, mouseY, a);
-		graphics.centeredText(this.font, this.title, this.width / 2, 8, 0xFFFFFFFF);
-		graphics.text(this.font, SHARE_TEXT, 51, 30, LABEL_COLOR);
-		graphics.text(this.font, LIST_TEXT, 51, 68, LABEL_COLOR);
+		graphics.centeredText(font, title, width / 2, 6, 0xffe4f1fb);
+		graphics.centeredText(font, climate, width / 2, 20, useButton.active ? 0xff8ddad9 : 0xffff958a);
+		graphics.centeredText(font, requirements, width / 2, 32, 0xffb7cde0);
+		graphics.text(font, SHARE_TEXT, codeBox.getX(), height - 89, 0xffb7cde0, false);
 	}
 
 	private void updateButtons() {
-		boolean valid = PresetStore.parse(this.code) != null;
+		var preset = PresetStore.parse(this.code);
+		boolean valid = preset != null;
+		if (preset == null) {
+			climate = Component.translatable("vanadium_worlds.customize.presets.invalid");
+			requirements = Component.empty();
+		} else {
+			climate = Component.translatable("vanadium_worlds.customize.presets.climate",
+				Component.translatable("vanadium_worlds.customize.climate.mode." + preset.climate().getSerializedName()),
+				preset.temperature(), preset.humidity(), preset.land());
+			requirements = Component.translatable("vanadium_worlds.customize.presets.scope",
+				preset.faceBiomes().size(), preset.biomes().size(), preset.structures().size());
+		}
 		this.useButton.active = valid;
 		this.saveButton.active = valid && !this.nameBox.getValue().isBlank();
 		PresetList.Row row = this.list.getSelected();
@@ -115,6 +125,8 @@ final class PresetScreen extends Screen {
 		}
 		PresetStore.save(this.saved);
 		this.nameBox.setValue("");
+		this.codeBox.setValue(PresetStore.code(named));
+		this.codeBox.moveCursorToStart(false);
 		this.list.fill(named);
 	}
 
@@ -143,7 +155,7 @@ final class PresetScreen extends Screen {
 
 	private final class PresetList extends ObjectSelectionList<PresetList.Row> {
 		PresetList() {
-			super(PresetScreen.this.minecraft, PresetScreen.this.width, PresetScreen.this.height - 140, 80, 24);
+			super(PresetScreen.this.minecraft, PresetScreen.this.width, PresetScreen.this.height - 141, 46, 24);
 		}
 
 		/** Lists the presets again, with {@code selected} selected. */

@@ -403,7 +403,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			this.extractCracks(graphics, view, scissor != null ? scissor.intersection(area) : area);
 		}
 		if (cut) {
-			this.extractRingLabels(graphics, view, hoveredRing);
+			this.extractRingLabels(graphics, view, hoveredRing, mouseX, mouseY);
 		}
 		this.extractPins(graphics, view);
 		// The layer view has no labels, so that they do not cover the ring labels.
@@ -475,7 +475,7 @@ final class CubePreviewWidget extends AbstractWidget {
 	 * The knob on the top corner of each ring, and the name and depth of each ring beside it. The core also says how wide
 	 * it is, since on a large cube the cut does not show it to size, and when it makes chunks slower to generate.
 	 */
-	private void extractRingLabels(GuiGraphicsExtractor graphics, Matrix3f view, int activeRing) {
+	private void extractRingLabels(GuiGraphicsExtractor graphics, Matrix3f view, int activeRing, int mouseX, int mouseY) {
 		Font font = Minecraft.getInstance().font;
 		int coreLabel = Integer.MAX_VALUE;
 		for (int ring = 1; ring >= 0; ring--) {
@@ -494,10 +494,19 @@ final class CubePreviewWidget extends AbstractWidget {
 			// The deepslate ring is the outer one, so its label goes over the label of the core when they meet.
 			int labelY = Math.min(y - 4, coreLabel - 10);
 			coreLabel = labelY;
-			graphics.text(font, label, x + KNOB + 4, labelY, ring == activeRing ? 0xFFFFFFFF : 0xC0FFFFFF, true);
+			int textX = x + KNOB + 4;
+			int remaining = getRight() - textX - 2;
+			if (font.width(label) > remaining) {
+				if (ring == activeRing && draggedRing < 0) graphics.setTooltipForNextFrame(label, mouseX, mouseY);
+				label = ring == 0 ? Component.translatable("vanadium_worlds.customize.layers.depth_short", deepslateDepth)
+					: Component.translatable("vanadium_worlds.customize.layers.core_short", coreDepth);
+			}
+			graphics.text(font, label, textX, labelY, ring == activeRing ? 0xFFFFFFFF : 0xE0FFFFFF, true);
 			// A core under the default column makes every chunk generate a deeper column.
 			if (ring == 1 && this.coreDepth > CubePlanetMath.CRUST_THICKNESS) {
-				graphics.text(font, Component.translatable("vanadium_worlds.customize.layers.slower"), x + KNOB + 4, labelY + 10, 0x90FFFFFF, true);
+				var slower = Component.translatable("vanadium_worlds.customize.layers.slower");
+				if (font.width(slower) > remaining) slower = Component.translatable("vanadium_worlds.customize.layers.slower_short");
+				graphics.text(font, slower, textX, labelY + 10, 0xffffd88b, true);
 			}
 		}
 	}
@@ -907,29 +916,47 @@ final class CubePreviewWidget extends AbstractWidget {
 		float cy = this.getY() + this.height / 2.0F;
 		Font font = Minecraft.getInstance().font;
 		int hovered = this.labelAt(mouseX, mouseY);
-		for (int i = 0; i < DIRECTION_LABELS.length; i++) {
+		Arrays.fill(labelBoxes, null);
+		// Reserve the front labels first. Looking straight at a face projects its opposite to the very same pixel.
+		for (int pass = 0; pass < 2; pass++) for (int i = 0; i < DIRECTION_LABELS.length; i++) {
 			Vector3f axis = DIRECTION_AXES[i];
 			boolean facing = view.transform(new Vector3f(axis)).z * EYE_DISTANCE > 1.0F;
+			if (facing != (pass == 0)) continue;
 			int color = LABEL_FACES[i] == this.selectedFace ? SELECTED_LABEL : facing || i == hovered ? 0xFFFFFFFF : DIMMED_LABEL;
 			Vector3f p = view.transform(new Vector3f(axis).mul(LABEL_HEIGHT));
 			float k = scale / (EYE_DISTANCE - p.z);
-			int half = font.width(DIRECTION_LABELS[i]) / 2;
+			int[] marks = this.faceMarks.apply(LABEL_FACES[i]);
+			int half = Math.max((font.width(DIRECTION_LABELS[i]) + 1) / 2, Math.min(marks.length * 2, width / 2 - 2));
 			int x = Mth.clamp(Math.round(cx + p.x * k), this.getX() + half + 2, this.getX() + this.width - half - 2);
 			int y = Mth.clamp(Math.round(cy - p.y * k) - 4, this.getY() + 2, this.getY() + this.height - 14);
+			if (!labelFits(x, y, half)) {
+				if (labelFits(x, y + 16, half)) y += 16;
+				else if (labelFits(x, y - 16, half)) y -= 16;
+				else continue;
+			}
+			graphics.fill(x - half - 2, y - 2, x + half + 2, y + 10, i == hovered ? 0xe0233f54 : 0x9808101c);
 			if (i == hovered) {
 				graphics.fill(x - half, y + 9, x + half, y + 10, color);
 			}
 			graphics.centeredText(font, DIRECTION_LABELS[i], x, y, color);
 			this.labelBoxes[i] = new int[] {x - half - 2, y - 2, x + half + 2, y + 13};
-			int[] marks = this.faceMarks.apply(LABEL_FACES[i]);
-			int left = x - (marks.length * 4 - 1) / 2;
+			int step = Math.max(1, Math.min(4, 2 * half / Math.max(1, marks.length)));
+			int left = x - marks.length * step / 2;
 			for (int m = 0; m < marks.length; m++) {
-				graphics.fill(left + 4 * m, y + 10, left + 4 * m + 3, y + 13, facing ? marks[m] : ARGB.color(0x90, marks[m]));
+				graphics.fill(left + step * m, y + 10, left + step * m + Math.min(3, step), y + 13, facing ? marks[m] : ARGB.color(0x90, marks[m]));
 			}
 		}
 		if (hovered >= 0) {
 			graphics.requestCursor(CursorTypes.POINTING_HAND);
 		}
+	}
+
+	private boolean labelFits(int x, int y, int half) {
+		if (y < getY() + 2 || y > getBottom() - 14) return false;
+		for (int[] box : labelBoxes) {
+			if (box != null && x + half + 2 > box[0] && x - half - 2 < box[2] && y + 13 > box[1] && y - 2 < box[3]) return false;
+		}
+		return true;
 	}
 
 	/** The label under a screen position, as an index in {@link #LABEL_FACES}, or -1. The labels in front win. */

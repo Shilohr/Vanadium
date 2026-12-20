@@ -10,11 +10,13 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
+import org.jspecify.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -28,7 +30,7 @@ import static dev.vanadium.client.gui.SolarEditorState.text;
 /** Creation-time initial conditions and a separate, rewindable shared-physics forecast. */
 public class SolarSystemScreen extends Screen {
 	protected enum Panel { BODIES, EDIT, EVENTS, WORLD }
-	protected static final int GAP = 6, TOP = 49, ROW = 35;
+	protected static final int GAP = 6, NAV = 27, TOP = 49, ROW = 35;
 	private final Screen parent;
 	private final Consumer<SystemDefinition> done;
 	private final SimulationPreview preview = new SimulationPreview();
@@ -48,6 +50,10 @@ public class SolarSystemScreen extends Screen {
 	protected boolean wide, treeOpen = true, panelOpen = true;
 	private boolean playing, closed, childOpen;
 	protected Panel panel = Panel.EDIT;
+	private String solarSelection = "home";
+	private SolarOverviewWidget.View solarView = SolarOverviewWidget.View.SYSTEM;
+	private Component rowHeading;
+	private int headingTools;
 	private double time, horizon = 24000, speed = 100;
 	private Button play, undo, redo, apply, reset, nextImpact, previousImpact;
 	private ImpactEvent selectedEvent;
@@ -75,39 +81,61 @@ public class SolarSystemScreen extends Screen {
 		fields.clear(); sliders.clear(); fieldErrors.clear();
 		apply = reset = null;
 		play = previousImpact = nextImpact = null;
-		wide = width >= 800;
+		rowHeading = null;
+		headingTools = 0;
+		wide = width >= 700;
+		if (wide && panel == Panel.BODIES) { panel = Panel.EDIT; treeOpen = true; }
 		mainBottom = height - (terrainView() ? 44 : 96);
-		panelWidth = wide ? Math.clamp(width / 4, 224, 270) : Math.clamp(width / 2 - 12, 174, 224);
+		panelWidth = Math.clamp(width / 3, 180, 280);
 		panelX = width - panelWidth - GAP;
-		int treeWidth = wide && treeOpen ? 150 : 0;
+		int treeWidth = wide && treeOpen && panel != Panel.WORLD ? 150 : 0;
 		int previewX = treeWidth == 0 ? GAP : treeWidth + GAP * 2;
 		int previewRight = panelOpen ? panelX - GAP : width - GAP;
-		int controls = overview.view() == SolarOverviewWidget.View.SYSTEM ? 44 : 24;
-		overview.setRectangle(previewRight - previewX, Math.max(20, mainBottom - TOP - controls), previewX, TOP);
-		if (!buildTerrainPreview(previewX, TOP, previewRight - previewX, mainBottom - TOP - controls)) addRenderableWidget(overview);
-		undo = button(width - 116, 5, 53, text("undo"), () -> history(false), "undo.help");
-		redo = button(width - 59, 5, 53, text("redo"), () -> history(true), "redo.help");
-		buildNavigation(previewX, previewRight, treeWidth);
-		buildViewControls(previewX, previewRight);
-		if (wide && treeOpen) buildTree(GAP, treeWidth);
-		if (panelOpen) {
-			if (panel == Panel.BODIES && !wide) buildTree(panelX, panelWidth);
-			else if (panel == Panel.EVENTS) buildEvents();
-			else if (panel == Panel.WORLD) buildWorld();
-			else buildProperties();
+		buildHeader();
+		if (panel == Panel.WORLD) {
+			buildWorld();
+		} else {
+			int controls = overview.view() == SolarOverviewWidget.View.SYSTEM && previewRight - previewX < 264 ? 44 : 24;
+			overview.setRectangle(previewRight - previewX, mainBottom - TOP - controls, previewX, TOP);
+			if (!buildTerrainPreview(previewX, TOP, overview.getWidth(), overview.getHeight())) addRenderableWidget(overview);
+			buildNavigation(previewX, treeWidth);
+			buildViewControls(previewX, previewRight);
+			if (treeWidth > 0) buildTree(GAP, treeWidth);
+			if (panelOpen) {
+				if (panel == Panel.BODIES) buildTree(panelX, panelWidth);
+				else if (panel == Panel.EVENTS) buildEvents();
+				else buildProperties();
+			}
+			if (!terrainView()) buildPlayback();
 		}
-		if (!terrainView()) buildPlayback();
-		button(GAP, height - 24, 72, text("apply_all"), this::apply, "apply.help");
-		if (hasWorld()) reset = button(82, height - 24, 80, text("reset_fields"), () -> {
-			editor.reset(selected); inform(text("reset_done")); rebuild();
-		}, "reset.help");
-		button(width - 154, height - 24, 72, CommonComponents.GUI_CANCEL, this::onClose, "cancel.help");
-		button(width - 78, height - 24, 72, CommonComponents.GUI_DONE, () -> {
-			if (apply()) { complete(editor.definition()); onClose(); }
-		}, "done.help");
+		buildFooter();
 		tree.select(selected);
 		updateShown();
 		updateButtons();
+	}
+
+	private void buildHeader() {
+		if (hasWorld()) {
+			int x = width >= 450 ? 124 : GAP;
+			int w = Math.min(102, (width - 122 - x) / 2);
+			var world = editor.hasWorld(selected) && !selected.equals("home") ? text("planet_world") : text("starting_world");
+			tab(x, 5, w - 2, world, panel == Panel.WORLD, this::openWorld, "world.help");
+			tab(x + w, 5, w, text("title"), panel != Panel.WORLD, this::openSolar, "system.help");
+		}
+		undo = button(width - 116, 5, 53, text("undo"), () -> history(false), "undo.help");
+		redo = button(width - 59, 5, 53, text("redo"), () -> history(true), "redo.help");
+	}
+
+	private void buildFooter() {
+		int w = Math.min(92, (width - 32) / 4);
+		apply = button(GAP, height - 24, w, text("apply_all"), this::apply, "apply.help");
+		reset = button(GAP + w + 4, height - 24, w, text("reset_fields"), () -> {
+			editor.reset(selected); inform(text("reset_done")); rebuild();
+		}, "reset.help");
+		button(width - GAP - 2 * w - 4, height - 24, w, CommonComponents.GUI_CANCEL, this::onClose, "cancel.help");
+		button(width - GAP - w, height - 24, w, CommonComponents.GUI_DONE, () -> {
+			if (apply()) { complete(editor.definition()); onClose(); }
+		}, "done.help");
 	}
 
 	protected boolean hasWorld() { return false; }
@@ -116,50 +144,70 @@ public class SolarSystemScreen extends Screen {
 	protected void buildWorld() {}
 	protected void drawWorld(GuiGraphicsExtractor graphics) {}
 	protected Component terrainStatus() { return text("terrain.ready"); }
-	protected boolean buildExtraProperties() { return false; }
-	protected void drawExtraProperties(GuiGraphicsExtractor graphics) {}
-	protected boolean scrollProperties() { return true; }
+	protected Component headerSummary(int available) { return text("initial_conditions"); }
+	protected boolean pendingSeed() { return false; }
 	protected void beforeAction() {}
 	protected void configurationChanged() {}
 	protected void complete(SystemDefinition definition) { done.accept(definition); }
-	protected int[] pages() { return new int[] {0, 1, 2}; }
 	protected void openChild(Screen screen) { beforeAction(); childOpen = true; minecraft.gui.setScreen(screen); }
 	@Override public void added() { childOpen = false; }
 
-	private void buildNavigation(int previewX, int previewRight, int treeWidth) {
-		if (wide) {
-			button(GAP, 27, treeOpen ? treeWidth : 64, text("bodies"), () -> { treeOpen = !treeOpen; rebuild(); }, "bodies.help");
-			int x = panelOpen ? panelX : width - 130;
-			int w = panelOpen ? panelWidth : 124;
-			var panels = hasWorld() ? List.of(Panel.EDIT, Panel.EVENTS, Panel.WORLD) : List.of(Panel.EDIT, Panel.EVENTS);
-			w /= panels.size();
-			for (int i = 0; i < panels.size(); i++) {
-				var target = panels.get(i);
-				tab(x + i * w, 27, w - 2, text(target.name().toLowerCase(Locale.ROOT)), panelOpen && panel == target, () -> toggle(target));
-			}
-		} else {
-			// The sidebar has full-width navigation even when hidden; preview controls move to its own toolbar.
-			var panels = hasWorld() ? Panel.values() : new Panel[] {Panel.BODIES, Panel.EDIT, Panel.EVENTS};
-			int x = panelX, w = panelWidth / panels.length;
-			for (var value : panels) {
-				tab(x + value.ordinal() * w, 27, w - 2, text(value.name().toLowerCase(Locale.ROOT)),
-					panelOpen && panel == value, () -> toggle(value));
-			}
+	protected void enterWorld() {
+		beforeAction();
+		if (panel != Panel.WORLD) {
+			solarSelection = selected;
+			solarView = overview.view();
+			if (!editor.hasWorld(selected)) selected = "home";
+			panel = Panel.WORLD;
+			overview.view(SolarOverviewWidget.View.TERRAIN);
+			fieldOffset = 0;
 		}
-		int available = (wide && !panelOpen ? width - 136 : previewRight) - previewX;
-		if (wide && !treeOpen) { previewX += 68; available -= 68; }
-		if (!wide && !panelOpen) available = panelX - GAP - previewX;
+		panelOpen = true;
+	}
+	private void openWorld() {
+		enterWorld();
+		rebuild();
+	}
+	private void openSolar() {
+		if (panel != Panel.WORLD) return;
+		beforeAction();
+		selected = editor.definition().bodies().stream().anyMatch(b -> b.id().equals(solarSelection)) ? solarSelection : "home";
+		overview.view(solarView);
+		panel = Panel.EDIT; panelOpen = true; fieldOffset = 0;
+		rebuild();
+	}
+
+	private void buildNavigation(int previewX, int treeWidth) {
+		int bodiesWidth = treeWidth > 0 ? treeWidth : width < 400 ? 46 : 62;
+		tab(GAP, NAV, bodiesWidth, text("bodies"), wide ? treeOpen : panelOpen && panel == Panel.BODIES, () -> {
+			if (wide) { treeOpen = !treeOpen; rebuild(); }
+			else toggle(Panel.BODIES);
+		}, "bodies.help");
+		if (treeWidth == 0) previewX += bodiesWidth + 3;
+		int available = panelX - GAP - previewX;
 		var views = hasWorld() ? SolarOverviewWidget.View.values()
 			: new SolarOverviewWidget.View[] {SolarOverviewWidget.View.SYSTEM, SolarOverviewWidget.View.BODY, SolarOverviewWidget.View.SKY};
-		if (available < views.length * 62) {
-			button(previewX, 27, available - 2, text("view.select", text("view." + overview.view().name().toLowerCase(Locale.ROOT))), () -> {
+		if (available < views.length * 53) {
+			var viewLabel = text("view." + overview.view().name().toLowerCase(Locale.ROOT));
+			tab(previewX, NAV, available, text(available < 92 ? "view.compact" : "view.select", viewLabel), true, () -> {
 				int index = java.util.Arrays.asList(views).indexOf(overview.view());
 				setView(views[(index + 1) % views.length]);
 			}, "view.help");
 		} else for (int i = 0; i < views.length; i++) {
 			var view = views[i]; int w = available / views.length;
-			tab(previewX + i * w, 27, w - 2, text("view." + view.name().toLowerCase(Locale.ROOT)), overview.view() == view, () -> setView(view));
+			tab(previewX + i * w, NAV, w - 2, text("view." + view.name().toLowerCase(Locale.ROOT)), overview.view() == view, () -> setView(view), "view.help");
 		}
+		int w = (panelWidth - 10) / 4;
+		for (int i = 0; i < 3; i++) {
+			int section = i;
+			tab(panelX + i * w, NAV, w - 2 + (i == 2 ? 10 : 0), text("page." + i),
+				panelOpen && panel == Panel.EDIT && page == i, () -> {
+					if (panel == Panel.EDIT && page == section) toggle(Panel.EDIT);
+					else { page = section; fieldOffset = 0; panel = Panel.EDIT; panelOpen = true; rebuild(); }
+				}, "tab.help");
+		}
+		tab(panelX + 3 * w + 10, NAV, panelWidth - 3 * w - 10, text("events"), panelOpen && panel == Panel.EVENTS,
+			() -> toggle(Panel.EVENTS), "events.help");
 	}
 	protected void setView(SolarOverviewWidget.View view) {
 		beforeAction(); overview.view(view); rebuild();
@@ -174,12 +222,18 @@ public class SolarSystemScreen extends Screen {
 		int w = (right - x - 4) / 2, y = mainBottom - 20;
 		if (terrainView() && buildTerrainControls(x, y, right - x)) return;
 		if (overview.view() == SolarOverviewWidget.View.SYSTEM) {
-			button(x, y - 20, w, text("grid", text(overview.grid() ? "on" : "off")), () -> { overview.toggleGrid(); rebuild(); }, "grid.help");
-			button(x + w + 4, y - 20, w, text("top_view"), overview::topView, "top_view.help");
+			boolean single = right - x >= 264;
+			if (single) w = (right - x - 12) / 4;
+			int gridY = single ? y : y - 20;
+			button(x, gridY, w, text("grid", text(overview.grid() ? "on" : "off")), () -> { overview.toggleGrid(); rebuild(); }, "grid.help");
+			button(x + w + 4, gridY, w, text("top_view"), overview::topView, "top_view.help");
+			if (single) x += (w + 4) * 2;
 		}
 		if (overview.view() == SolarOverviewWidget.View.SKY) {
-			button(x, y, w, text("face", text("face." + overview.face())), () -> { overview.nextFace(); rebuild(); }, "face.help");
-			button(x + w + 4, y, w, text("site", text("site." + overview.site())), () -> { overview.nextSite(); rebuild(); }, "site.help");
+			var face = text("face." + overview.face());
+			var site = text("site." + overview.site());
+			button(x, y, w, w < 82 ? face : text("face", face), () -> { overview.nextFace(); rebuild(); }, "face.help");
+			button(x + w + 4, y, w, w < 82 ? site : text("site", site), () -> { overview.nextSite(); rebuild(); }, "site.help");
 		} else {
 			button(x, y, w, text("focus"), overview::focusSelected, "focus.help");
 			button(x + w + 4, y, w, text("fit"), overview::fitSystem, "fit.help");
@@ -193,20 +247,33 @@ public class SolarSystemScreen extends Screen {
 		button.setTooltipDelay(java.time.Duration.ofMillis(650));
 		return button;
 	}
-	protected void tab(int x, int y, int width, Component label, boolean selected, Runnable action) {
-		var b = button(x, y, width, label, action, "tab.help");
-		if (selected) b.setMessage(label.copy().withStyle(net.minecraft.ChatFormatting.YELLOW));
+	protected void tab(int x, int y, int width, Component label, boolean selected, Runnable action, String help) {
+		addRenderableWidget(new EditorTab(x, y, width, label, selected, action, text(help)));
+	}
+	@Override public void setFocused(@Nullable GuiEventListener target) {
+		// Click handling focuses the pressed button after its action. A rebuild may already
+		// have removed that button and focused the first invalid field instead.
+		if (target == null || children().contains(target)) super.setFocused(target);
+		else if (target instanceof EditorTab old) {
+			// Keep keyboard navigation on the same tab, including the compact cycling view.
+			for (var child : children()) {
+				if (child instanceof EditorTab tab && tab.getX() == old.getX() && tab.getY() == old.getY()) {
+					super.setFocused(tab);
+					return;
+				}
+			}
+		}
 	}
 	protected void rebuild() {
 		var focus = getFocused();
 		SolarEditorState.Field focusedField = fields.entrySet().stream().filter(e -> e.getValue() == focus).map(Map.Entry::getKey).findFirst().orElse(null);
 		int cursor = focusedField == null ? 0 : fields.get(focusedField).getCursorPosition();
 		clearWidgets(); init();
-		if (focus == tree && tree.visible && children().contains(tree)) setFocused(tree);
-		else if (focus == overview && children().contains(overview)) setFocused(overview);
-		else if (focus == timeline && children().contains(timeline)) setFocused(timeline);
-		else if (focusedField != null && fields.containsKey(focusedField)) {
+		if (focusedField != null && fields.containsKey(focusedField)) {
 			var box = fields.get(focusedField); setFocused(box); box.setCursorPosition(Math.min(cursor, box.getValue().length()));
+		} else if (focus != null && !children().contains(focus)) {
+			setFocused(null);
+			if (focus instanceof EditorTab) setFocused(focus);
 		}
 	}
 	protected void select(String id) {
@@ -216,7 +283,7 @@ public class SolarSystemScreen extends Screen {
 		}
 		beforeAction();
 		selected = id; notice = Component.empty(); tree.select(id);
-		if (java.util.Arrays.stream(pages()).noneMatch(p -> p == page)) { page = 0; fieldOffset = 0; }
+		if (panel == Panel.WORLD) solarSelection = id;
 		rebuild();
 	}
 	private void buildTree(int x, int width) {
@@ -242,34 +309,38 @@ public class SolarSystemScreen extends Screen {
 		return java.util.Arrays.stream(SolarEditorState.Field.values()).filter(f -> f.page == page).toList();
 	}
 	private void buildProperties() {
-		if (hasWorld()) {
-			button(panelX, TOP, 20, Component.literal("‹"), () -> stepPage(-1), "section.previous");
-			button(panelX + 22, TOP, panelWidth - 44, text("page." + page), () -> stepPage(1), "section.help");
-			button(panelX + panelWidth - 20, TOP, 20, Component.literal("›"), () -> stepPage(1), "section.next");
-		} else {
-			int w = panelWidth / 3;
-			for (int i = 0; i < 3; i++) {
-				int tab = i;
-				tab(panelX + i * w, TOP, w - 2, text("page." + i), page == i, () -> { page = tab; fieldOffset = 0; rebuild(); });
-			}
+		var values = pageFields();
+		beginRows(TOP, values.size() + 1, Component.empty());
+		if (page == 0 && editor.hasWorld(selected)) {
+			int w = font.width(text("edit_world")) + 10;
+			headingTools = w + 4;
+			button(panelX + panelWidth - w - (fieldCount > fieldRows ? 44 : 4), TOP, w, text("edit_world"),
+				this::openWorld, "world.help").setHeight(14);
 		}
-		fieldTop = TOP + 34;
-		fieldRows = Math.max(1, (mainBottom - 22 - fieldTop) / ROW);
-		if (page < 3) fieldCount = pageFields().size() + 1; // The final scroll row contains the page's tools.
+		buildFields(values);
+	}
+	protected void beginRows(int top, int count, Component heading) {
+		rowHeading = heading;
+		fieldTop = top + 17;
+		fieldRows = Math.max(1, (mainBottom - fieldTop) / ROW);
+		fieldCount = count;
 		fieldOffset = Math.clamp(fieldOffset, 0, Math.max(0, fieldCount - fieldRows));
-		if (scrollProperties()) {
-			button(panelX + panelWidth - 36, TOP + 19, 16, Component.literal("↑"), () -> scrollFields(-1), "fields.up").setHeight(12);
-			button(panelX + panelWidth - 18, TOP + 19, 16, Component.literal("↓"), () -> scrollFields(1), "fields.down").setHeight(12);
+		if (fieldCount > fieldRows) {
+			var up = button(panelX + panelWidth - 40, top, 18, Component.literal("↑"), () -> scrollFields(-1), "fields.up");
+			var down = button(panelX + panelWidth - 20, top, 18, Component.literal("↓"), () -> scrollFields(1), "fields.down");
+			up.setHeight(14); down.setHeight(14);
+			up.active = fieldOffset > 0;
+			down.active = fieldOffset + fieldRows < fieldCount;
 		}
-		if (buildExtraProperties()) return;
-		var pageFields = pageFields();
+	}
+	protected void buildFields(List<SolarEditorState.Field> pageFields) {
 		for (int index = fieldOffset; index < Math.min(fieldCount, fieldOffset + fieldRows); index++) {
 			int y = fieldTop + (index - fieldOffset) * ROW;
 			if (index == pageFields.size()) { propertyTools(y + 10); continue; }
 			var field = pageFields.get(index);
 			int sliderWidth = switch (field) { case TILT, LONGITUDE, PHASE, ROUNDING -> panelWidth >= 210 ? 60 : 44; default -> 0; };
 			var box = addRenderableWidget(new EditBox(font, panelX + 4, y + 11, panelWidth - 8 - (sliderWidth == 0 ? 0 : sliderWidth + 4), 18,
-				field.label(selected.equals("home"))));
+				field.label(editor.cubeSize(selected))));
 			box.setMaxLength(field == SolarEditorState.Field.NAME ? 80 : 64);
 			box.setValue(editor.value(selected, field));
 			box.moveCursorToStart(false);
@@ -288,7 +359,7 @@ public class SolarSystemScreen extends Screen {
 			});
 			fields.put(field, box);
 			if (sliderWidth > 0) {
-				double min = field == SolarEditorState.Field.LONGITUDE ? -180 : field == SolarEditorState.Field.ROUNDING && selected.equals("home") ? 2 : 0;
+				double min = field == SolarEditorState.Field.LONGITUDE ? -180 : field == SolarEditorState.Field.ROUNDING && editor.cubeSize(selected) ? 2 : 0;
 				double max = switch (field) {
 					case TILT, LONGITUDE -> 180; case PHASE -> 360;
 					default -> editor.roundingMaximum(selected);
@@ -297,24 +368,12 @@ public class SolarSystemScreen extends Screen {
 				sliders.put(field, slider);
 			}
 		}
-		if (!hasWorld()) {
-			apply = button(panelX, mainBottom - 20, panelWidth / 2 - 2, text("apply_all"), this::apply, "apply.help");
-			reset = button(panelX + panelWidth / 2 + 2, mainBottom - 20, panelWidth / 2 - 2, text("reset_fields"), () -> {
-				editor.reset(selected); inform(text("reset_done")); rebuild();
-			}, "reset.help");
-		}
 		showErrors();
 	}
-	protected void stepPage(int direction) {
-		beforeAction();
-		int[] pages = pages(); int index = 0;
-		for (int i = 0; i < pages.length; i++) if (pages[i] == page) index = i;
-		page = pages[Math.floorMod(index + direction, pages.length)]; fieldOffset = 0; rebuild();
-	}
 	private Component fieldHelp(SolarEditorState.Field field) {
-		if (field == SolarEditorState.Field.SIZE) return text(selected.equals("home") ? "field.diameter.help"
+		if (field == SolarEditorState.Field.SIZE) return text(editor.cubeSize(selected) ? "field.diameter.help"
 			: editor.definition().body(selected).kind() == BodyDefinition.Kind.STAR ? "field.star_size.help" : "field.size.help");
-		if (field == SolarEditorState.Field.ROUNDING && selected.equals("home"))
+		if (field == SolarEditorState.Field.ROUNDING && editor.cubeSize(selected))
 			return text("field.home_rounding.help", SolarEditorState.number(editor.roundingMaximum(selected)));
 		return text("field." + field.key() + ".help");
 	}
@@ -360,7 +419,7 @@ public class SolarSystemScreen extends Screen {
 		FieldSlider(int x, int y, int width, SolarEditorState.Field field, double min, double max, EditBox box) {
 			super(x, y, width, 18, Component.empty(), 0);
 			this.field = field; this.min = min; this.max = max; this.box = box;
-			setTooltip(Tooltip.create(text("slider.help", field.label(selected.equals("home")))));
+			setTooltip(Tooltip.create(text("slider.help", field.label(editor.cubeSize(selected)))));
 			sync(box.getValue());
 		}
 		void sync(String text) {
@@ -373,9 +432,9 @@ public class SolarSystemScreen extends Screen {
 			updateMessage();
 		}
 		@Override protected void updateMessage() { setMessage(Component.literal("↔")); }
-		@Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage() { return text("slider.help", field.label(selected.equals("home"))).copy(); }
+		@Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage() { return text("slider.help", field.label(editor.cubeSize(selected))).copy(); }
 		@Override protected void applyValue() {
-			double precision = field == SolarEditorState.Field.ROUNDING && selected.equals("home") ? 1 : 10;
+			double precision = field == SolarEditorState.Field.ROUNDING && editor.cubeSize(selected) ? 1 : 10;
 			box.setValue(SolarEditorState.number(Math.round((min + value * (max - min)) * precision) / precision));
 		}
 	}
@@ -393,7 +452,9 @@ public class SolarSystemScreen extends Screen {
 		if (!editor.change(action)) {
 			var problem = editor.problems().getFirst();
 			notice = problem.message(); noticeTicks = 0;
-			if (!problem.body().isEmpty()) {
+			boolean visible = selected.equals(problem.body()) && fields.containsKey(problem.field());
+			if (!problem.body().isEmpty() && !visible) {
+				if (panel == Panel.WORLD) overview.view(solarView);
 				selected = problem.body(); panel = Panel.EDIT; panelOpen = true;
 				if (problem.field() != null) {
 					page = problem.field().page;
@@ -405,9 +466,9 @@ public class SolarSystemScreen extends Screen {
 			return false;
 		}
 		if (!before.equals(editor.definition()) || preview.failure() != null) resetPrediction();
-		configurationChanged();
 		// Selection can be removed by an action or by Undo.
 		if (editor.definition().bodies().stream().noneMatch(b -> b.id().equals(selected))) selected = "home";
+		configurationChanged();
 		return true;
 	}
 	private void showErrors() {
@@ -418,7 +479,7 @@ public class SolarSystemScreen extends Screen {
 			var box = fields.get(problem.field());
 			if (box != null) {
 				box.setTextColor(0xffff958a);
-				box.setTooltip(Tooltip.create(problem.field().label(selected.equals("home")).copy().append(": ").append(problem.message())));
+				box.setTooltip(Tooltip.create(problem.field().label(editor.cubeSize(selected)).copy().append(": ").append(problem.message())));
 			}
 		}
 	}
@@ -427,11 +488,14 @@ public class SolarSystemScreen extends Screen {
 		var before = editor.definition();
 		if (forward) editor.redo(); else editor.undo();
 		if (!before.equals(editor.definition())) resetPrediction();
-		configurationChanged();
 		if (editor.definition().bodies().stream().noneMatch(b -> b.id().equals(selected))) selected = "home";
+		configurationChanged();
 		inform(text(forward ? "redone" : "undone")); rebuild();
 	}
 	protected void inform(Component message) { notice = message; noticeTicks = 80; }
+	protected void clearNotice() {
+		if (noticeTicks > 0) { notice = Component.empty(); noticeTicks = 0; }
+	}
 	protected void resetPrediction() {
 		time = 0; playing = false; selectedEvent = null;
 		preview.predict(editor.definition(), horizon);
@@ -439,10 +503,10 @@ public class SolarSystemScreen extends Screen {
 
 	private void buildPlayback() {
 		int y = mainBottom + 4, available = width - GAP * 2;
-		int[] weights = {18, 13, 13, 9, 9, 20, 18};
+		int[] weights = {16, 14, 15, 20, 20, 15};
 		int x = GAP;
 		for (int i = 0; i < weights.length; i++) {
-			int w = (available - 24) * weights[i] / 100;
+			int w = i == weights.length - 1 ? width - GAP - x : (available - 20) * weights[i] / 100;
 			switch (i) {
 				case 0 -> play = button(x, y, w, text(playing ? "pause" : "play"), () -> {
 					if (time >= horizon) seek(0);
@@ -452,13 +516,12 @@ public class SolarSystemScreen extends Screen {
 					speed = speed == 1 ? 20 : speed == 20 ? 100 : speed == 100 ? 1000 : 1; rebuild();
 				}, "speed.help");
 				case 2 -> button(x, y, w, text("start"), () -> seek(0), "start.help");
-				case 3 -> previousImpact = button(x, y, w, Component.literal("‹!"), () -> stepEvent(-1), "event.previous");
-				case 4 -> nextImpact = button(x, y, w, Component.literal("!›"), () -> stepEvent(1), "event.next");
+				case 3 -> previousImpact = button(x, y, w, text(w >= 90 ? "event.previous_label" : "event.previous_short"), () -> stepEvent(-1), "event.previous");
+				case 4 -> nextImpact = button(x, y, w, text(w >= 90 ? "event.next_label" : "event.next_short"), () -> stepEvent(1), "event.next");
 				case 5 -> button(x, y, w, text("days", (int) (horizon / 24000)), () -> {
 					horizon = horizon == 24000 ? 240000 : horizon == 240000 ? 2400000 : 24000;
 					resetPrediction(); rebuild();
 				}, "horizon.help");
-				case 6 -> button(x, y, w, text("events"), () -> { panel = Panel.EVENTS; panelOpen = true; rebuild(); }, "events.help");
 				default -> {}
 			}
 			x += w + 4;
@@ -520,6 +583,8 @@ public class SolarSystemScreen extends Screen {
 		}, "event.next").active = eventOffset + count < events.size();
 	}
 	private void updateShown() {
+		// The world editor uses its own cube widget. Don't retarget a saved solar camera to it.
+		if (panel == Panel.WORLD) return;
 		var forecast = preview.prediction();
 		double actual = Math.min(time, forecast.horizon());
 		if (selectedEvent != null && selectedEvent.ticks() == actual) preview.seek(selectedEvent);
@@ -536,9 +601,10 @@ public class SolarSystemScreen extends Screen {
 		overview.state(terrainView() ? terrainShown : shown, terrainView() ? null : forecast, selected);
 		timeline.state(shown.ticks(), horizon, forecast);
 	}
-	private void updateButtons() {
+	protected void updateButtons() {
 		if (undo == null) return;
-		undo.active = editor.canUndo(); redo.active = editor.canRedo();
+		undo.active = pendingSeed() || editor.canUndo();
+		redo.active = !pendingSeed() && editor.canRedo();
 		if (apply != null) apply.active = editor.dirty() || preview.failure() != null;
 		if (reset != null) reset.active = editor.dirty(selected);
 		if (terrainView() || play == null || previousImpact == null || nextImpact == null) return;
@@ -555,7 +621,7 @@ public class SolarSystemScreen extends Screen {
 		updateShown(); updateButtons();
 	}
 	@Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-		if (panelOpen && panel == Panel.EDIT && scrollProperties() && x >= panelX && y >= fieldTop && y < mainBottom - 22) {
+		if (rowHeading != null && x >= panelX && y >= fieldTop && y < mainBottom) {
 			scrollFields(-(int) Math.signum(vertical)); return true;
 		}
 		if (panelOpen && panel == Panel.EVENTS && x >= panelX && y >= TOP && y < mainBottom) {
@@ -573,9 +639,9 @@ public class SolarSystemScreen extends Screen {
 			if (!terrainView() && event.key() == InputConstants.KEY_SPACE && (getFocused() == overview || getFocused() == timeline)) {
 				playing = !playing; updateButtons(); return true;
 			}
-			if (event.key() == InputConstants.KEY_F) { overview.focusSelected(); return true; }
+			if (event.key() == InputConstants.KEY_F && children().contains(overview)) { overview.focusSelected(); return true; }
 			if (event.key() == InputConstants.KEY_HOME && getFocused() == overview) { overview.fitSystem(); return true; }
-			if (panelOpen && panel == Panel.EDIT && scrollProperties() && getFocused() instanceof net.minecraft.client.gui.components.AbstractWidget focused
+			if (rowHeading != null && getFocused() instanceof net.minecraft.client.gui.components.AbstractWidget focused
 				&& focused.getX() >= panelX && (event.key() == InputConstants.KEY_PAGEUP || event.key() == InputConstants.KEY_PAGEDOWN)) {
 				scrollFields(event.key() == InputConstants.KEY_PAGEUP ? -fieldRows : fieldRows); return true;
 			}
@@ -585,18 +651,22 @@ public class SolarSystemScreen extends Screen {
 
 	@Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
 		g.fill(0, 0, width, height, 0xff0c1320);
-		if (panelOpen) g.fill(panelX - 2, TOP - 2, width - 4, mainBottom + 1, 0xff152131);
+		g.fill(0, 0, width, NAV - 1, 0xff101b2b);
+		g.fill(0, height - 42, width, height, 0xff101b2b);
+		g.fill(GAP, height - 43, width - GAP, height - 42, 0xff294257);
+		if (panelOpen) g.fill(panelX - 2, NAV - 1, width - 4, mainBottom + 1, 0xff152131);
 		super.extractRenderState(g, mx, my, partial);
-		g.text(font, title, GAP + 2, 10, 0xffe4f1fb, false);
-		if (width >= 550) g.text(font, text("initial_conditions"), GAP + 18 + font.width(title), 10, 0xff8fafc6, false);
-		if (panelOpen && panel == Panel.EDIT) {
-			g.text(font, clipped(editor.value(selected, SolarEditorState.Field.NAME) + (selected.equals("home") ? " · " + text("starting_world").getString() : "")
-				+ (editor.dirty(selected) ? " *" : ""), panelWidth - 42),
-				panelX + 4, TOP + 21, 0xffb7cde0, false);
-			drawExtraProperties(g);
+		if (!hasWorld() || width >= 450) g.text(font, clipped(title.getString(), 110), GAP + 2, 10, 0xffe4f1fb, false);
+		int summaryX = hasWorld() ? 338 : 126;
+		int available = width - summaryX - 122;
+		if (available >= 93) g.text(font, clipped(headerSummary(available).getString(), available), summaryX, 10, 0xffa5c6d9, false);
+		if (panel == Panel.WORLD) drawWorld(g);
+		if (rowHeading != null) {
+			String name = panel == Panel.EDIT ? editor.bodyLabel(selected) + (editor.dirty(selected) ? " *" : "") : rowHeading.getString();
+			g.text(font, clipped(name, panelWidth - headingTools - (fieldCount > fieldRows ? 46 : 8)), panelX + 4, fieldTop - 14, 0xff8ddad9, false);
 			for (var entry : fields.entrySet()) {
 				var field = entry.getKey(); var box = entry.getValue();
-				Component label = field.label(selected.equals("home"));
+				Component label = field.label(editor.cubeSize(selected));
 				boolean invalid = fieldErrors.containsKey(field);
 				if (invalid) label = label.copy().append(": ").append(fieldErrors.get(field));
 				g.text(font, clipped(label.getString(), panelWidth - 8), panelX + 4, box.getY() - 11, invalid ? 0xffff958a : 0xffaac4d8, false);
@@ -613,7 +683,7 @@ public class SolarSystemScreen extends Screen {
 			} else {
 				g.text(font, clipped(text("event.empty").getString(), panelWidth - 8), panelX + 4, TOP + 19, 0xffa2bbcf, false);
 			}
-		} else if (panelOpen && panel == Panel.WORLD) drawWorld(g);
+		}
 		Component status;
 		if (!notice.getString().isEmpty()) status = notice;
 		else if (editor.dirty()) status = text("pending", editor.pendingCount());

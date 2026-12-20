@@ -28,6 +28,11 @@ uploads are committed together before the sky render pass. Photon invalidates
 cloud history when that surface revision changes. Native meshes retain TAAU
 viewport alignment.
 
+On a surface, the sky pass clips the local body's mesh inside the effective
+chunk range, with one chunk of overlap at the boundary. This keeps triangles
+between sampled roofs or plants out of gaps in nearby blocks. From space the
+full surface is visible.
+
 ## Surface data
 
 The server captures generated chunks on its own thread. Each immutable snapshot
