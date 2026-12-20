@@ -132,7 +132,7 @@ final class SolarEditorState {
 		Vec3 pole = orbitAxis(system, b), u = tangent(pole);
 		Vec3 axis = angular == 0 ? pole : CelestialSystem.rotate(b.orientation(), CelestialSystem.unit(spin));
 		if (field == Field.NAME) return b.name();
-		return number(switch (field) {
+		double value = switch (field) {
 			case SIZE -> cubeSize(id) ? b.radius() / 8 : b.radius();
 			case ROUNDING -> b.rounding();
 			case GRAVITY -> b.surfaceGravity();
@@ -144,7 +144,13 @@ final class SolarEditorState {
 			case LONGITUDE -> Math.toDegrees(Math.atan2(axis.dot(pole.cross(u)), axis.dot(u)));
 			case PHASE -> Math.toDegrees(phase(b.orientation(), axis));
 			default -> throw new IllegalStateException();
-		});
+		};
+		// Recover whole ticks and degrees lost to spin-vector roundoff (e.g. 47999.99999999999).
+		if (field.page == 2 && Math.abs(value - Math.rint(value)) <= Math.min(1e-9, 8 * Math.ulp(value))) {
+			value = Math.rint(value);
+			if (field == Field.PHASE && value == 360) value = 0;
+		}
+		return number(value);
 	}
 
 	/** Phase of a body-fixed meridian around the inertial spin axis, in [0, 2π). */

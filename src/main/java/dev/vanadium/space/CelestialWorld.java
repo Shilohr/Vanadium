@@ -108,9 +108,10 @@ public final class CelestialWorld {
 								String.format(java.util.Locale.ROOT, "%.1f", b.radius())), false);
 						return 1;
 					}
+					double solarDay = 1 / (1 / system.spinPeriod - 1 / system.year);
 					command.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(String.format(java.util.Locale.ROOT,
-						"Solar day: 24,000 ticks. Year: %.1f days. Moon: %d blocks wide, %d-block rounding, 1/6 gravity, orbit radius %.0f blocks.",
-						system.yearDays, system.moonRadius * 2, system.moonRounding, system.lunarRadius)), false);
+						"Solar day: %,.0f ticks. Year: %.1f shared days. Moon: %d blocks wide, %d-block rounding, 1/6 gravity, orbit radius %.0f blocks.",
+						solarDay, system.yearDays, system.moonRadius * 2, system.moonRounding, system.lunarRadius)), false);
 					return 1;
 				})
 				.then(net.minecraft.commands.Commands.literal("moon").executes(command -> MoonLanding.teleport(command.getSource())))
@@ -142,7 +143,8 @@ public final class CelestialWorld {
 	}
 
 	public static dev.vanadium.network.CubeNetworking.CelestialPayload payload(CelestialSystem system) {
-		return new dev.vanadium.network.CubeNetworking.CelestialPayload(system.planetRadius, system.planetRounding, system.seed, system.yearDays, system.phaseDays, system.moonOrbit());
+		return new dev.vanadium.network.CubeNetworking.CelestialPayload(system.planetRadius, system.planetRounding, system.seed,
+			system.yearDays, system.phaseDays, system.moonOrbit(), system.rotationPeriodScale);
 	}
 
 	public static CelestialSystem.Body body(SeamLayout layout) {

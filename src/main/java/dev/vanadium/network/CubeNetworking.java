@@ -69,15 +69,16 @@ public final class CubeNetworking {
 	}
 
 	public record CelestialPayload(int radius, int rounding, long seed, double yearDays, double phaseDays,
-			dev.vanadium.space.LunarOrbit moon) implements CustomPacketPayload {
-		public static final Type<CelestialPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("vanadium_worlds", "celestial_v2"));
+			dev.vanadium.space.LunarOrbit moon, int rotationPeriodScale) implements CustomPacketPayload {
+		public static final Type<CelestialPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("vanadium_worlds", "celestial_v3"));
 		private static final StreamCodec<RegistryFriendlyByteBuf, dev.vanadium.space.LunarOrbit> MOON_CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, dev.vanadium.space.LunarOrbit::radius, ByteBufCodecs.VAR_INT, dev.vanadium.space.LunarOrbit::rounding,
 			ByteBufCodecs.DOUBLE, dev.vanadium.space.LunarOrbit::distance, dev.vanadium.space.LunarOrbit::new);
 		public static final StreamCodec<RegistryFriendlyByteBuf, CelestialPayload> CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, CelestialPayload::radius, ByteBufCodecs.VAR_INT, CelestialPayload::rounding,
 			ByteBufCodecs.LONG, CelestialPayload::seed, ByteBufCodecs.DOUBLE, CelestialPayload::yearDays,
-			ByteBufCodecs.DOUBLE, CelestialPayload::phaseDays, MOON_CODEC, CelestialPayload::moon, CelestialPayload::new);
+			ByteBufCodecs.DOUBLE, CelestialPayload::phaseDays, MOON_CODEC, CelestialPayload::moon,
+			ByteBufCodecs.VAR_INT, CelestialPayload::rotationPeriodScale, CelestialPayload::new);
 		@Override public Type<CelestialPayload> type() { return TYPE; }
 	}
 

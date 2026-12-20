@@ -17,22 +17,27 @@ public final class CelestialSettings extends SavedData {
 		Codec.LONG.fieldOf("seed").forGetter(s -> s.system.seed),
 		Codec.doubleRange(32, 1000000).optionalFieldOf("year_days", 96.0).forGetter(s -> s.system.yearDays),
 		Codec.doubleRange(2, 8).optionalFieldOf("phase_days", 8.0).forGetter(s -> s.system.phaseDays),
-		LunarOrbit.CODEC.optionalFieldOf("moon").forGetter(s -> Optional.of(s.system.moonOrbit()))
+		LunarOrbit.CODEC.optionalFieldOf("moon").forGetter(s -> Optional.of(s.system.moonOrbit())),
+		// Existing ephemerides must keep their phase at the saved clock tick.
+		Codec.intRange(1, 2).optionalFieldOf("rotation_period_scale", 1).forGetter(s -> s.system.rotationPeriodScale)
 	).apply(i, CelestialSettings::new));
 
 	public CelestialSystem system;
 
 	CelestialSettings(int radius, int rounding, long seed, double year, double phases) {
-		system = new CelestialSystem(radius, rounding, seed, year, phases);
+		system = new CelestialSystem(radius, rounding, seed, year, phases, LunarOrbit.fit(radius, rounding),
+			CelestialSystem.DEFAULT_ROTATION_PERIOD_SCALE);
 	}
 
-	private CelestialSettings(int radius, int rounding, long seed, double year, double phases, Optional<LunarOrbit> moon) {
+	private CelestialSettings(int radius, int rounding, long seed, double year, double phases, Optional<LunarOrbit> moon,
+			int rotationPeriodScale) {
 		system = new CelestialSystem(radius, rounding, seed, year, phases,
-			moon.orElseGet(() -> LunarOrbit.legacy(radius, rounding)));
+			moon.orElseGet(() -> LunarOrbit.legacy(radius, rounding)), rotationPeriodScale);
 	}
 
 	public void setYearDays(double yearDays) {
-		system = new CelestialSystem(system.planetRadius, system.planetRounding, system.seed, yearDays, system.phaseDays, system.moonOrbit());
+		system = new CelestialSystem(system.planetRadius, system.planetRounding, system.seed, yearDays, system.phaseDays,
+			system.moonOrbit(), system.rotationPeriodScale);
 		setDirty();
 	}
 

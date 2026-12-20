@@ -46,6 +46,13 @@ Click the active inspector tab to give the preview more room.
   meridian around the spin axis and wraps at 360°; stopped bodies use the orbital
   pole as their reference. Changing only the period retains orientation.
 
+New worlds start with a slower spin. At 20 ticks per second, the Overworld
+turns once in about 39.6 minutes. Added planets and moons start at 48,000
+ticks (40 minutes) per turn. The original Moon starts with one turn per
+two orbits. Choose **Tidal lock** to start it with one turn per orbit.
+These defaults do not rescale orbital speeds or the shared clock. Saved
+systems and periods entered in **Rotation** keep their own values.
+
 ### Overworld and planet worlds
 
 - **Seed:** enter a number or name, roll a **Random seed** or **Copy seed**

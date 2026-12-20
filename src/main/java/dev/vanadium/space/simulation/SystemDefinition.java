@@ -100,7 +100,7 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 		Vec3 radial = CelestialSystem.U.scale(Math.cos(angle)).add(CelestialSystem.V.scale(Math.sin(angle)));
 		Vec3 position = parent.position().add(radial.scale(distance));
 		Vec3 velocity = parent.velocity().add(CelestialSystem.AXIS.cross(radial).scale(-Math.sqrt((parent.mass() + mass) / distance)));
-		Vec3 spin = CelestialSystem.AXIS.scale(-2 * Math.PI / 24000);
+		Vec3 spin = defaultSpin(CelestialSystem.AXIS, 2 * Math.PI / CelestialSystem.DAY);
 		var list = new ArrayList<>(bodies);
 		list.add(new BodyDefinition("body_" + number, nextName(moon),
 			moon ? BodyDefinition.Kind.MOON : BodyDefinition.Kind.PLANET, parentId, radius, rounding, mass,
@@ -157,6 +157,11 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 		return new SystemDefinition(bodies.stream().map(b -> b.withSeed(b.seed() + delta)).toList());
 	}
 
+	/** Apply the longer period only when creating a body. Saved spins and explicit edits are absolute. */
+	private static Vec3 defaultSpin(Vec3 axis, double angularSpeed) {
+		return axis.scale(-angularSpeed / CelestialSystem.DEFAULT_ROTATION_PERIOD_SCALE);
+	}
+
 	public static SystemDefinition defaults(int radius, int rounding, long seed) {
 		var old = new CelestialSystem(radius, rounding, seed);
 		Vec3 planet = old.position(CelestialSystem.Body.PLANET, 0);
@@ -171,11 +176,11 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 			new BodyDefinition("sun", "Sun", BodyDefinition.Kind.STAR, "", old.sunRadius, old.sunRadius, old.sunMu,
 				seed, BodyDefinition.Material.STELLAR, Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, new Quaterniond()),
 			new BodyDefinition("home", "Overworld", BodyDefinition.Kind.PLANET, "sun", radius, rounding, old.planetMu,
-				seed, BodyDefinition.Material.TEMPERATE, planet, pv, CelestialSystem.AXIS.scale(-2 * Math.PI / old.spinPeriod),
+				seed, BodyDefinition.Material.TEMPERATE, planet, pv, defaultSpin(CelestialSystem.AXIS, 2 * Math.PI / old.spinPeriod),
 				old.rotation(CelestialSystem.Body.PLANET, 0)),
 			new BodyDefinition("moon", "Moon", BodyDefinition.Kind.MOON, "home", old.moonRadius, old.moonRounding, old.moonMu,
 				seed, BodyDefinition.Material.ROCK, moon, pv.add(moonAxis.cross(moonRadial).scale(-moonSpeed)),
-				CelestialSystem.MOON_AXIS.scale(-moonOmega), old.rotation(CelestialSystem.Body.MOON, 0)));
+				defaultSpin(CelestialSystem.MOON_AXIS, moonOmega), old.rotation(CelestialSystem.Body.MOON, 0)));
 		return new SystemDefinition(result).barycentric();
 	}
 

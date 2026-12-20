@@ -57,7 +57,7 @@ public class VanadiumClient implements ClientModInitializer {
 			dev.vanadium.client.render.PlanetView.invalidate(payload.body(), payload.keys()));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.CelestialPayload.TYPE, (payload, context) -> {
 			dev.vanadium.space.CelestialWorld.setClient(new dev.vanadium.space.CelestialSystem(payload.radius(), payload.rounding(),
-				payload.seed(), payload.yearDays(), payload.phaseDays(), payload.moon()));
+				payload.seed(), payload.yearDays(), payload.phaseDays(), payload.moon(), payload.rotationPeriodScale()));
 			SeamClient.layout = context.client().level == null ? null : SeamLayout.of(context.client().level);
 		});
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SolarPayload.TYPE, (payload, context) -> {
