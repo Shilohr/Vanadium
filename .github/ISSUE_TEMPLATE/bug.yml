@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Vanadium version
-      placeholder: 0.5.5+orbital.4
+      placeholder: 0.5.7
     validations:
       required: true
   - type: textarea

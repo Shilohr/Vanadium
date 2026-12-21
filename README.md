@@ -17,7 +17,7 @@ Its mod ID is `vanadium_worlds`.
 ## Install and upgrade
 
 Install Java 25, Fabric Loader and [Fabric API for 26.3](https://modrinth.com/mod/fabric-api/version/EQKgpeKu).
-Put `vanadium-0.5.5+orbital.4.jar` in `mods`. Replace Cubism with Vanadium on both
+Put `vanadium-0.5.7.jar` in `mods`. Replace Cubism with Vanadium on both
 client and server, using the same Vanadium version. The two mods cannot be
 installed together.
 
@@ -36,6 +36,11 @@ to a clear, sunlit patch of the moon's surface. The command follows the current
 sun direction, checks the actual terrain, clears momentum and fall distance,
 and preserves creative flight. If no clear sunlit landing is available, it
 reports that instead of teleporting.
+
+When a planet grows and its moon needs a new orbit, the editor leaves at
+least four planetary radii between their centers. For a 10,000-block radius
+Overworld, that's 40,000 blocks. [Older affected worlds](docs/SOLAR_SYSTEMS.md#clock-and-travel)
+receive a one-time correction when opened.
 
 ## World and solar-system editor
 

@@ -6,7 +6,7 @@
 
 | Minecraft | Vanadium | Minimum loader | Java | Required mod |
 | --- | --- | --- | --- | --- |
-| 26.3 | 0.5.5+orbital.4 | [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 | 25 | [Fabric API 0.165.0+26.3](https://modrinth.com/mod/fabric-api/version/EQKgpeKu) |
+| 26.3 | 0.5.7 | [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 | 25 | [Fabric API 0.165.0+26.3](https://modrinth.com/mod/fabric-api/version/EQKgpeKu) |
 
 Use matching Vanadium versions on the client and server. Remove Cubism before
 installing Vanadium. The Fabric API link is for this Minecraft release.
