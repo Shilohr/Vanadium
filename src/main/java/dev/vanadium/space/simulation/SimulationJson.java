@@ -34,7 +34,8 @@ public final class SimulationJson {
 
 	public static SystemDefinition definition(String text) {
 		if (text.length() > MAX_BYTES) throw new IllegalArgumentException("Solar system exceeds definition limit");
-		var root = root(text);
+		var root = JsonParser.parseString(text).getAsJsonObject();
+		checkVersion(root);
 		var result = new ArrayList<BodyDefinition>();
 		for (var json : root.getAsJsonArray("bodies")) result.add(body(json.getAsJsonObject()));
 		return new SystemDefinition(result);
@@ -45,6 +46,14 @@ public final class SimulationJson {
 	}
 
 	public static JsonObject json(SolarSimulation simulation) {
+		var root = current(simulation);
+		var events = new JsonArray();
+		for (var impact : simulation.events()) events.add(event(impact));
+		root.add("events", events);
+		return root;
+	}
+
+	static JsonObject current(SolarSimulation simulation) {
 		var root = new JsonObject();
 		root.addProperty("version", 1);
 		root.addProperty("ticks", simulation.ticks());
@@ -53,27 +62,30 @@ public final class SimulationJson {
 		var bodies = new JsonArray();
 		simulation.bodies().forEach(body -> bodies.add(state(body)));
 		root.add("bodies", bodies);
-		var events = new JsonArray();
-		for (var event : simulation.events()) {
-			var e = new JsonObject();
-			e.addProperty("sequence", event.sequence());
-			e.addProperty("ticks", event.ticks());
-			e.addProperty("outcome", event.outcome().name());
-			e.addProperty("energy", event.dissipatedEnergy());
-			var sources = new JsonArray();
-			event.sources().forEach(b -> sources.add(state(b)));
-			e.add("sources", sources);
-			var remnants = new JsonArray();
-			event.remnants().forEach(b -> remnants.add(state(b)));
-			e.add("remnants", remnants);
-			events.add(e);
-		}
-		root.add("events", events);
 		return root;
 	}
 
+	static JsonObject event(ImpactEvent event) {
+		var e = new JsonObject();
+		e.addProperty("sequence", event.sequence());
+		e.addProperty("ticks", event.ticks());
+		e.addProperty("outcome", event.outcome().name());
+		e.addProperty("energy", event.dissipatedEnergy());
+		var sources = new JsonArray();
+		event.sources().forEach(b -> sources.add(state(b)));
+		e.add("sources", sources);
+		var remnants = new JsonArray();
+		event.remnants().forEach(b -> remnants.add(state(b)));
+		e.add("remnants", remnants);
+		return e;
+	}
+
 	public static SolarSimulation simulation(String text) {
-		var root = root(text);
+		return simulation(JsonParser.parseString(text).getAsJsonObject());
+	}
+
+	public static SolarSimulation simulation(JsonObject root) {
+		checkVersion(root);
 		var simulation = new SolarSimulation(definition(root.get("initial").toString()));
 		var bodies = new ArrayList<OrbitalBody>();
 		for (var json : root.getAsJsonArray("bodies")) bodies.add(state(json.getAsJsonObject()));
@@ -91,10 +103,8 @@ public final class SimulationJson {
 		return simulation;
 	}
 
-	private static JsonObject root(String text) {
-		var root = JsonParser.parseString(text).getAsJsonObject();
+	private static void checkVersion(JsonObject root) {
 		if (root.get("version").getAsInt() != 1) throw new IllegalArgumentException("Unsupported solar system version");
-		return root;
 	}
 
 	private static JsonObject body(BodyDefinition b) {
