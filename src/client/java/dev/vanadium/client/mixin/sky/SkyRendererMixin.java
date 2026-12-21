@@ -54,7 +54,7 @@ public abstract class SkyRendererMixin {
 			ClockInstance instance = level.clockManager().getInstance(clock);
 			double ticks = dev.vanadium.space.CelestialWorld.ticks(level) + (instance.isPaused() ? 0.0F : partialTicks * instance.rate());
 			vanadium$celestial = CubeTime.celestial(level, camera.position(), ticks);
-			CelestialView.extract(level, camera.position(), ticks);
+			CelestialView.extract(level, camera.position(), ticks, partialTicks);
 			CubeSky.setCelestial(vanadium$celestial);
 			net.minecraft.world.entity.Entity body = camera.entity();
 			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.vanadium.client.CubeFlight.timeFocus(body, partialTicks), ticks);

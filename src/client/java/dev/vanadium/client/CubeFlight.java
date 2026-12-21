@@ -5,6 +5,7 @@ import dev.vanadium.gravity.GravityEntityAccess;
 import dev.vanadium.gravity.GravityLock;
 import dev.vanadium.seam.SeamCrossing;
 import dev.vanadium.seam.SeamInteraction;
+import dev.vanadium.space.CelestialWorld;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
@@ -86,15 +87,25 @@ public final class CubeFlight {
 	 * controls. Rotating the position here would inject a sideways step proportional to the planet's radius.
 	 */
 	private static void carryCelestialFrame(LocalPlayer player, SeamLayout layout) {
-		double now = dev.vanadium.space.CelestialWorld.ticks(player.level());
-		var system = dev.vanadium.space.CelestialWorld.of(player.level());
-		if (!CAMERA.free() || layout == null || system == null || GravityLock.locked(player)
-			|| layout.regionAt(Mth.floor(player.getX()), Mth.floor(player.getZ())) != SeamLayout.SPACE) {
-			CAMERA.resetCelestialFrame();
+		var system = CelestialWorld.of(player.level());
+		if (layout == null || layout.nether || system == null || !system.active(layout.body)) {
+			CAMERA.celestialFrame.reset();
 			return;
 		}
-		var body = dev.vanadium.space.CelestialWorld.body(layout);
-		CAMERA.carryBodyRotation(player, layout, dev.vanadium.space.CelestialWorld.clientFrameRevision(), system.rotation(body, now));
+		// Sample on the ground too. A network snapshot may replace the simulation
+		// between two renders, before the client clock has caught up with it.
+		var turn = CAMERA.celestialFrame.sample(system, layout.body, CelestialWorld.clientFrameRevision(),
+			CelestialWorld.ticks(player.level()), CelestialWorld.rate(player.level()));
+		if (CAMERA.free() && !GravityLock.locked(player)
+			&& layout.regionAt(Mth.floor(player.getX()), Mth.floor(player.getZ())) == SeamLayout.SPACE) {
+			CAMERA.carryBodyRotation(player, layout, turn);
+		}
+	}
+
+	public static @Nullable Quaterniond skyRotation(ClientLevel level, float partialTicks) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player == null || player.level() != level || !CAMERA.tracks(player, SeamLayout.of(level))) return null;
+		return CAMERA.celestialFrame.interpolated(CelestialWorld.of(level), partialTicks);
 	}
 
 	/** The up of the screen that vanilla shows for a look of yaw and pitch in the face frame. */

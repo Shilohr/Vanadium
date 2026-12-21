@@ -11,6 +11,7 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import dev.vanadium.client.CubeFlight;
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.space.CelestialSystem;
 import dev.vanadium.space.CelestialSystem.Body;
@@ -118,7 +119,7 @@ public final class CelestialView {
 		bodyMeshes.clear();
 	}
 
-	public static void extract(ClientLevel level, Vec3 storage, double time) {
+	public static void extract(ClientLevel level, Vec3 storage, double time, float partialTicks) {
 		system = CelestialWorld.of(level);
 		observerLayout = SeamLayout.of(level);
 		if (system == null || observerLayout == null || observerLayout.nether) {
@@ -133,7 +134,9 @@ public final class CelestialView {
 		inSpace = region == SeamLayout.SPACE;
 		int[] m = observerLayout.rotation(region);
 		face.set(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]);
-		stars = CubeTime.stars(level, storage, time);
+		var rotation = CubeFlight.skyRotation(level, partialTicks);
+		stars = rotation == null ? CubeTime.stars(level, storage, time)
+			: stars.set(face).transpose().rotate(new Quaternionf(rotation.conjugate()));
 		solar = CubeTime.celestial(level, storage, time);
 	}
 
