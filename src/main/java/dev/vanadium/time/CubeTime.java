@@ -193,12 +193,17 @@ public final class CubeTime {
 			builder.addTimeBasedLayer(attribute, (base, cacheTickId) ->
 				track.vanadium$modifier().apply(base, track.vanadium$argumentSampler().sample(clocks.getInstance(track.vanadium$clock()).totalTicks())));
 		} else if (attribute.isPositional()) {
-			builder.addPositionalLayer(attribute, (base, pos, interpolator) ->
-				state.illuminate(attribute, track.vanadium$modifier().apply(base, track.vanadium$argumentSampler().sample(state.ticks(clocks.getInstance(track.vanadium$clock()).totalTicks(), state.offsetAt(pos)))), pos));
+			builder.addPositionalLayer(attribute, (base, pos, interpolator) -> {
+				// The sky table already supplies the phase. Don't solve the local solar angle for each sample.
+				long ticks = state.forced ? state.forcedTicks : clocks.getInstance(track.vanadium$clock()).totalTicks() + state.offsetAt(pos);
+				return state.illuminate(attribute, track.vanadium$modifier().apply(base, track.vanadium$argumentSampler().sample(ticks)), pos);
+			});
 		} else {
 			// No position: the time of the entity or chunk that ticks, which State.darken sets.
-			builder.addTimeBasedLayer(attribute, (base, cacheTickId) ->
-				state.illuminate(attribute, track.vanadium$modifier().apply(base, track.vanadium$argumentSampler().sample(state.ticks(clocks.getInstance(track.vanadium$clock()).totalTicks(), state.sampleOffset))), state.samplePosition));
+			builder.addTimeBasedLayer(attribute, (base, cacheTickId) -> {
+				long ticks = state.forced ? state.forcedTicks : clocks.getInstance(track.vanadium$clock()).totalTicks() + state.sampleOffset;
+				return state.illuminate(attribute, track.vanadium$modifier().apply(base, track.vanadium$argumentSampler().sample(ticks)), state.samplePosition);
+			});
 		}
 	}
 
@@ -289,10 +294,6 @@ public final class CubeTime {
 			}
 			double night = 0.12 + 0.88 * reflected;
 			return (V) Float.valueOf((float) (light * (0.15 + 0.85 * eclipse) * (0.25 + 0.75 * Math.max(night, Math.min(1, light * 4)))));
-		}
-
-		private long ticks(long clockTicks, int offset) {
-			return this.forced ? this.forcedTicks : clockTicks + offset;
 		}
 
 		/** Reads attribute values as they are at one local time of day, wherever they are sampled. */

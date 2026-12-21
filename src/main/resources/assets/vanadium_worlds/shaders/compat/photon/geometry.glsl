@@ -156,6 +156,29 @@ vec3 cpSolarPoint(int i) {
     if (i < 12) return cpSolarSamples2[i - 8].xyz;
     return cpSolarSamples3[i - 12].xyz;
 }
+// Limit the shortcut to deferred shading. The sky map and clouds share this include.
+#if defined PROGRAM_DEFERRED4
+bool cpFaceBlocksSun(vec3 o, vec3 normal, float core, float rounding, vec3 solarOrigin, mat3 solarFromBody) {
+    // Start over one flat face. Keep the entry calculation within the marcher's 0.01-block tolerance.
+    vec3 a = abs(o);
+    float second = max_of(min(a, a.yzx));
+    float height = max_of(a) - (core + rounding);
+    if (second >= core - 1.0 || height <= 0.0 || height >= 2048.0 || max_of(a) >= 65536.0) return false;
+
+    // Before normalization every emitter ray is -center plus a rotated point in the unit cube.
+    // Bound its radius (sqrt(3) < 2) with slack for the transform, even at large solar distances.
+    vec3 center = transpose(solarFromBody) * solarOrigin;
+    float distanceToSun = length(solarOrigin);
+    float pad = 2.0 + 0.0001 * distanceToSun;
+    float inward = dot(normal, center) - pad;
+    if (inward <= 0.01 * distanceToSun) return false;
+
+    // When even the slowest ray reaches two blocks inside the core, the whole bundle must fit
+    // with a block to spare. Both transverse coordinates then stay on the flat face by convexity.
+    float reach = (height + rounding + 2.0) / inward;
+    return max_of(abs(o - center * reach)) + pad * reach < core - 1.0;
+}
+#endif
 float cpDiscVisibility(vec3 o, vec3 d, float core, float rounding, vec3 solarOrigin, mat3 solarFromBody) {
     // Most air/cloud samples are well outside the penumbra. Bound the whole solar cone first.
     float bound = sqrt(3.0) * core + rounding;
@@ -168,6 +191,9 @@ float cpDiscVisibility(vec3 o, vec3 d, float core, float rounding, vec3 solarOri
     if (t > 0.0 && side + beam < (core + rounding) * 0.99) return 0.0;
     vec3 normal = normalize(o - clamp(o, -core, core));
     if (dot(normal, d) > sin(cpSunAngularRadius)) return 1.0;
+#if defined PROGRAM_DEFERRED4
+    if (cpFaceBlocksSun(o, normal, core, rounding, solarOrigin, solarFromBody)) return 0.0;
+#endif
     float visible = 0.0;
     // The frame snapshot supplies equal-area points on the actual cubic emitter.
     // No repeated emitter raymarch inside every atmospheric/cloud lighting sample.

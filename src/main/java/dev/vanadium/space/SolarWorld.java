@@ -10,6 +10,7 @@ import dev.vanadium.network.CubeNetworking.SolarPayload;
 import dev.vanadium.space.simulation.BodyDefinition;
 import dev.vanadium.space.simulation.PendingImpactIds;
 import dev.vanadium.space.simulation.SimulationJson;
+import dev.vanadium.space.simulation.SolarSave;
 import dev.vanadium.space.simulation.SolarSimulation;
 import dev.vanadium.space.simulation.SystemDefinition;
 import dev.vanadium.terrain.TerrainStorage;
@@ -64,6 +65,7 @@ public final class SolarWorld {
 	private static final Map<MinecraftServer, SolarWorld> WORLDS = new WeakHashMap<>();
 	private final MinecraftServer server;
 	private final Path path;
+	private final SolarSave writer = new SolarSave();
 	private final SolarSimulation simulation;
 	private final DynamicCelestialSystem system;
 	private final TerrainLineage terrain;
@@ -81,14 +83,16 @@ public final class SolarWorld {
 		JsonObject root = new JsonObject();
 		try {
 			if (Files.exists(path)) {
-				root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+				try (var reader = Files.newBufferedReader(path)) {
+					root = JsonParser.parseReader(reader).getAsJsonObject();
+				}
 				lastClock = root.get("clock").getAsDouble();
 				requested = root.get("requested").getAsDouble();
 				applied = root.get("applied").getAsLong();
 				moonOrbitRepaired = root.has("moon_orbit_repaired") && root.get("moon_orbit_repaired").getAsBoolean();
 				var saved = root.getAsJsonObject("simulation");
 				var repaired = PendingImpactIds.repair(saved, applied);
-				simulation = SimulationJson.simulation(saved.toString());
+				simulation = SimulationJson.simulation(saved);
 				if (!repaired.isEmpty()) {
 					EntityLineage.checkPendingTargets(path.getParent(), simulation, applied, repaired);
 					// Commit the corrected IDs with the old cursor before any terrain or entity writes.
@@ -544,10 +548,9 @@ public final class SolarWorld {
 		root.addProperty("applied", applied);
 		if (moonOrbitRepaired) root.addProperty("moon_orbit_repaired", true);
 		root.add("terrain_clocks", terrain.clocks());
-		root.add("simulation", SimulationJson.json(simulation));
 		try {
 			// The receipt is only durable after its directory entry is forced; a rename alone can be lost.
-			DurableFiles.publish(server.getWorldPath(LevelResource.ROOT), path, root.toString().getBytes(StandardCharsets.UTF_8));
+			DurableFiles.publish(server.getWorldPath(LevelResource.ROOT), path, staging -> writer.write(staging, root, simulation));
 		} catch (IOException e) { throw new UncheckedIOException(e); }
 	}
 }

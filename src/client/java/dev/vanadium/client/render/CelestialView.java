@@ -41,6 +41,7 @@ public final class CelestialView {
 	private static CelestialSystem system, meshSystem;
 	private static SeamLayout observerLayout;
 	private static Body observer;
+	private static Body atmosphere = Body.PLANET, reflector = Body.MOON;
 	private static boolean inSpace;
 	private static double ticks;
 	private static Vec3 camera = Vec3.ZERO;
@@ -59,19 +60,8 @@ public final class CelestialView {
 	public static boolean airless() { return active() && !system.atmosphere(observer); }
 	public static Body observer() { return observer == null ? Body.PLANET : observer; }
 	/** Strongest angular reflector for vanilla/pack interfaces that expose only one secondary light. */
-	public static Body reflector() {
-		if (system == null) return Body.MOON;
-		return system.bodies().stream().filter(b -> !b.equals(observer))
-			.max(java.util.Comparator.comparingDouble(b -> Math.pow(system.radius(b), 2) /
-				Math.max(1, system.relativePosition(observer, b, Vec3.ZERO, ticks).distanceToSqr(camera))))
-			.orElse(observer);
-	}
-	public static Body atmosphereBody() {
-		if (system == null || !(system instanceof dev.vanadium.space.DynamicCelestialSystem)) return Body.PLANET;
-		return system.bodies().stream().filter(system::atmosphere)
-			.min(java.util.Comparator.comparingDouble(b -> system.relativePosition(observer, b, Vec3.ZERO, ticks).distanceToSqr(camera)))
-			.orElse(observer);
-	}
+	public static Body reflector() { return system == null ? Body.MOON : reflector; }
+	public static Body atmosphereBody() { return system == null ? Body.PLANET : atmosphere; }
 	public static Body shaderMoon() {
 		return system instanceof dev.vanadium.space.DynamicCelestialSystem ? airless() ? observer : reflector() : Body.MOON;
 	}
@@ -138,12 +128,34 @@ public final class CelestialView {
 		observer = CelestialWorld.body(observerLayout);
 		ticks = time;
 		camera = CelestialWorld.local(observerLayout, storage);
+		selectBodies();
 		int region = observerLayout.regionOfX((int) Math.floor(storage.x));
 		inSpace = region == SeamLayout.SPACE;
 		int[] m = observerLayout.rotation(region);
 		face.set(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]);
 		stars = CubeTime.stars(level, storage, time);
 		solar = CubeTime.celestial(level, storage, time);
+	}
+
+	/** All draws, weather and shader uniforms use the same camera snapshot for this frame. */
+	private static void selectBodies() {
+		boolean dynamic = system instanceof dev.vanadium.space.DynamicCelestialSystem;
+		atmosphere = dynamic ? observer : Body.PLANET;
+		reflector = observer;
+		double nearest = Double.POSITIVE_INFINITY, strongest = -1;
+		for (Body body : system.bodies()) {
+			double distance = system.relativePosition(observer, body, Vec3.ZERO, ticks).distanceToSqr(camera);
+			if (dynamic && system.atmosphere(body) && distance < nearest) {
+				nearest = distance;
+				atmosphere = body;
+			}
+			if (body.equals(observer)) continue;
+			double strength = Math.pow(system.radius(body), 2) / Math.max(1, distance);
+			if (strength > strongest) {
+				strongest = strength;
+				reflector = body;
+			}
+		}
 	}
 
 	public static Vector3f moonDirection() {
@@ -252,9 +264,9 @@ public final class CelestialView {
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
 		pass.setVertexBuffer(0, mesh.slice());
-		SeamLayout shape = planet ? SeamLayout.clientPlanet() : SeamLayout.moon(radius, rounding);
+		int faceRadius = planet ? SeamLayout.clientPlanet().radius : radius;
 		Integer[] order = {0, 1, 2, 3, 4, 5};
-		java.util.Arrays.sort(order, (a, b) -> Double.compare(faceDistance(shape, b, localCamera), faceDistance(shape, a, localCamera)));
+		java.util.Arrays.sort(order, (a, b) -> Double.compare(faceDistance(faceRadius, b, localCamera), faceDistance(faceRadius, a, localCamera)));
 		for (int f : order) {
 			pass.draw(adaptive ? PlanetView.faceCount(body, f) : FACE_VERTICES, 1, adaptive ? PlanetView.faceStart(body, f) : f * FACE_VERTICES, 0);
 		}
@@ -296,9 +308,9 @@ public final class CelestialView {
 		}
 	}
 
-	private static double faceDistance(SeamLayout layout, int face, Vec3 camera) {
-		int[] m = layout.rotation(face);
-		return camera.distanceToSqr(m[1] * layout.radius, m[4] * layout.radius, m[7] * layout.radius);
+	private static double faceDistance(int radius, int face, Vec3 camera) {
+		var normal = SeamLayout.FACES[face];
+		return camera.distanceToSqr(normal.getStepX() * radius, normal.getStepY() * radius, normal.getStepZ() * radius);
 	}
 
 	private static GpuBuffer moonMesh() {

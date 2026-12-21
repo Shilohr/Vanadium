@@ -74,19 +74,17 @@ public final class PlanetSurfaceMesh {
 
 	public static Built build(double radius, List<Tile> source) {
 		if (source.isEmpty() || source.size() > MAX_LEAVES) throw new IllegalArgumentException("Surface leaves");
-		Map<Key, Tile> original = new HashMap<>();
-		int[] pages = new int[6 * PAGES * PAGES];
-		Arrays.fill(pages, -1);
+		// The first rows of the shader atlas are also the page table for stitching.
+		int[] atlas = new int[ATLAS_WIDTH * ATLAS_HEIGHT];
 		for (int i = 0; i < source.size(); i++) {
-			Tile tile = source.get(i);
-			original.put(tile.key, tile);
-			Key key = tile.key;
+			Key key = source.get(i).key;
 			int size = PAGES >> key.level();
+			int encoded = 0xff000000 | (i & 255) << 16 | (i >> 8) << 8 | key.level();
 			for (int z = key.z() * size; z < (key.z() + 1) * size; z++)
-				Arrays.fill(pages, (key.face() * PAGES + z) * PAGES + key.x() * size,
-					(key.face() * PAGES + z) * PAGES + (key.x() + 1) * size, i);
+				Arrays.fill(atlas, z * ATLAS_WIDTH + key.face() * PAGES + key.x() * size,
+					z * ATLAS_WIDTH + key.face() * PAGES + (key.x() + 1) * size, encoded);
 		}
-		for (int page : pages) if (page < 0) throw new IllegalArgumentException("Incomplete surface");
+		for (int i = 0; i < PAGES * ATLAS_WIDTH; i++) if (atlas[i] == 0) throw new IllegalArgumentException("Incomplete surface");
 		Map<Key, Tile> stitched = new HashMap<>();
 		List<Tile> ordered = source.stream().sorted(Comparator.<Tile>comparingInt(t -> t.key.level()).thenComparingInt(t -> t.key.id())).toList();
 		for (Tile tile : ordered) {
@@ -98,15 +96,13 @@ public final class PlanetSurfaceMesh {
 				heights[index] = sample.height(); colors[index] = sample.color(); flags[index] = sample.flags();
 				if (x != 0 && x != CELLS && z != 0 && z != CELLS) continue;
 				Vec3 d = direction(tile.key.face(), tile.key.u(x), tile.key.v(z));
+				// Face coordinates are binary fractions. At cube edges and corners visit every incident face.
 				Key owner = tile.key;
-				// Perturb all three axes to include both faces at an edge and all three at a cube corner.
-				for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) {
-					Vec3 p = d.add(a * 1e-7, b * 1e-7, c * 1e-7);
-					Key neighbor = source.get(page(pages, p)).key;
-					if (neighbor.level() < owner.level() || neighbor.level() == owner.level() && neighbor.id() < owner.id()) owner = neighbor;
-				}
+				if (Math.abs(d.x) == 1) owner = pageOwner(atlas, source, owner, d.x < 0 ? 1 : 0, d.y, d.z);
+				if (Math.abs(d.y) == 1) owner = pageOwner(atlas, source, owner, d.y < 0 ? 3 : 2, d.x, d.z);
+				if (Math.abs(d.z) == 1) owner = pageOwner(atlas, source, owner, d.z < 0 ? 5 : 4, d.x, d.y);
 				if (owner.equals(tile.key)) continue;
-				Tile coarse = stitched.getOrDefault(owner, original.get(owner));
+				Tile coarse = stitched.get(owner); // Owners precede dependents in level/id order.
 				double u = ((PlanetSurface.u(d, owner.face()) + 1) * 0.5 * (1 << owner.level()) - owner.x()) * CELLS;
 				double v = ((PlanetSurface.v(d, owner.face()) + 1) * 0.5 * (1 << owner.level()) - owner.z()) * CELLS;
 				heights[index] = (float) (coarse.radial(u, v, radius) - radius);
@@ -116,26 +112,21 @@ public final class PlanetSurfaceMesh {
 			stitched.put(tile.key, new Tile(tile.key, heights, colors, flags));
 		}
 		List<Tile> tiles = source.stream().map(t -> stitched.get(t.key)).toList();
-		int[] heights = new int[ATLAS_WIDTH * ATLAS_HEIGHT], colors = new int[ATLAS_WIDTH * ATLAS_ROWS];
+		int[] colors = new int[ATLAS_WIDTH * ATLAS_ROWS];
 		double maximum = 1;
 		for (int i = 0; i < tiles.size(); i++) {
 			Tile tile = tiles.get(i);
 			maximum = Math.max(maximum, radius + tile.maximum);
-			int size = PAGES >> tile.key.level();
-			int encoded = 0xff000000 | (i & 255) << 16 | (i >> 8) << 8 | tile.key.level();
-			for (int z = tile.key.z() * size; z < (tile.key.z() + 1) * size; z++)
-				Arrays.fill(heights, z * ATLAS_WIDTH + tile.key.face() * PAGES + tile.key.x() * size,
-					z * ATLAS_WIDTH + tile.key.face() * PAGES + (tile.key.x() + 1) * size, encoded);
 			for (int z = 0; z <= CELLS; z++) for (int x = 0; x <= CELLS; x++) {
 				int index = (i / SLOTS_PER_ROW * NODES + z) * ATLAS_WIDTH + i % SLOTS_PER_ROW * NODES + x;
 				var sample = tile.at(x, z);
-				heights[PAGES * ATLAS_WIDTH + index] = packFloat((float) (radius + sample.height()));
+				atlas[PAGES * ATLAS_WIDTH + index] = packFloat((float) (radius + sample.height()));
 				colors[index] = sample.flags() << 24 | sample.color();
 			}
 		}
-		heights[HEADER * ATLAS_WIDTH] = packFloat((float) maximum);
-		heights[HEADER * ATLAS_WIDTH + 1] = packFloat((float) radius);
-		heights[HEADER * ATLAS_WIDTH + 2] = packFloat(1);
+		atlas[HEADER * ATLAS_WIDTH] = packFloat((float) maximum);
+		atlas[HEADER * ATLAS_WIDTH + 1] = packFloat((float) radius);
+		atlas[HEADER * ATLAS_WIDTH + 2] = packFloat(1);
 		ByteBuffer mesh = ByteBuffer.allocate(tiles.size() * CELLS * CELLS * 6 * 16).order(ByteOrder.nativeOrder());
 		int[] starts = new int[6], counts = new int[6];
 		for (int storage = 0; storage < 6; storage++) {
@@ -154,14 +145,21 @@ public final class PlanetSurfaceMesh {
 			}
 			counts[storage] = mesh.position() / 16 - starts[storage];
 		}
-		return new Built(mesh.array(), starts, counts, heights, colors, tiles, maximum);
+		return new Built(mesh.array(), starts, counts, atlas, colors, tiles, maximum);
 	}
 
-	private static int page(int[] pages, Vec3 p) {
-		int face = face(p);
-		int x = Math.clamp((int) ((u(p, face) + 1) * 0.5 * PAGES), 0, PAGES - 1);
-		int z = Math.clamp((int) ((v(p, face) + 1) * 0.5 * PAGES), 0, PAGES - 1);
-		return pages[(face * PAGES + z) * PAGES + x];
+	private static Key pageOwner(int[] pages, List<Tile> source, Key best, int face, double u, double v) {
+		// A node exactly on a page boundary belongs to both adjacent pages, otherwise just one.
+		double x = (u + 1) * (PAGES / 2.0), z = (v + 1) * (PAGES / 2.0);
+		int x0 = Math.max(0, (int) Math.ceil(x) - 1), x1 = Math.min(PAGES - 1, (int) x);
+		int z0 = Math.max(0, (int) Math.ceil(z) - 1), z1 = Math.min(PAGES - 1, (int) z);
+		for (int row = z0; row <= z1; row++) for (int col = x0; col <= x1; col++) {
+			int page = pages[row * ATLAS_WIDTH + face * PAGES + col];
+			int index = (page >>> 16 & 255) | (page & 0xff00); // Red = low byte, green = high byte.
+			Key key = source.get(index).key;
+			if (key.level() < best.level() || key.level() == best.level() && key.id() < best.id()) best = key;
+		}
+		return best;
 	}
 	private static void vertex(ByteBuffer mesh, Tile tile, int x, int z, double radius) {
 		var sample = tile.at(x, z);
