@@ -15,6 +15,7 @@ import dev.vanadium.worldgen.PlanetSurface.Key;
 import dev.vanadium.worldgen.PlanetSurface.Tile;
 import dev.vanadium.worldgen.PlanetSurfaceMesh;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.*;
 import java.util.concurrent.*;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -22,6 +23,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
@@ -229,10 +231,14 @@ public final class PlanetView {
 			Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
 			Minecraft.getInstance().getTextureManager().register(COLOR_TEXTURE, colorTexture);
 		}
-		for (int i = 0; i < result.heights().length; i++) texture.getPixels().setPixel(i % PlanetSurface.ATLAS_WIDTH,
-			i / PlanetSurface.ATLAS_WIDTH, result.heights()[i]);
-		for (int i = 0; i < result.colors().length; i++) colorTexture.getPixels().setPixel(i % PlanetSurface.ATLAS_WIDTH,
-			i / PlanetSurface.ATLAS_WIDTH, result.colors()[i]);
+		copyAtlas(texture, result.heights());
+		copyAtlas(colorTexture, result.colors());
 		texture.upload(); colorTexture.upload();
+	}
+
+	private static void copyAtlas(DynamicTexture target, int[] argb) {
+		// Both atlas images are tightly packed RGBA. Match NativeImage.setPixel's channel order.
+		var pixels = target.getPixels().getPixelBytes().order(ByteOrder.nativeOrder()).asIntBuffer();
+		for (int i = 0; i < argb.length; i++) pixels.put(i, ARGB.toABGR(argb[i]));
 	}
 }
