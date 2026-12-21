@@ -63,7 +63,8 @@ final class FlightCamera {
 	 * so the view can loop with no roll.
 	 */
 	private final Quaternionf freeFrame = new Quaternionf();
-	private final CelestialFrameHistory celestialFrame = new CelestialFrameHistory();
+	final CelestialFrameHistory celestialFrame = new CelestialFrameHistory();
+	private boolean carriedRoll;
 	record BodyTransfer(String body, Quaternionf frame, Vector3f up, Vector3f look, Vec3 position, Vec3 velocity) {}
 	private BodyTransfer bodyTransfer;
 	/** Whether the view is independent of gravity. Physics continues in its separate ground-relative frame. */
@@ -223,22 +224,23 @@ final class FlightCamera {
 		tickViewY(player, flies, layout, face);
 		tickGaze(player, layout, face);
 		carryLook(player, layout, face);
+		carriedRoll = false;
 		lastView.set(screenFrame(player, 1.0F));
 		freeReturnTicks = Math.max(0, freeReturnTicks - 1);
 	}
 
 	boolean free() { return free; }
 
-	void resetCelestialFrame() { celestialFrame.reset(); }
-
-	void carryBodyRotation(LocalPlayer player, SeamLayout layout, long revision, Quaterniond rotation) {
-		if (lastUpFace >= 0 && teleported(layout, lastUpFace, SeamLayout.SPACE, player.position())) celestialFrame.reset();
-		var turn = celestialFrame.sample(layout, revision, rotation);
+	void carryBodyRotation(LocalPlayer player, SeamLayout layout, Quaterniond turn) {
+		if (lastUpFace >= 0 && teleported(layout, lastUpFace, SeamLayout.SPACE, player.position())) return;
 		Quaternionf q = new Quaternionf(turn);
 		freeFrame.premul(q).normalize();
 		lastView.premul(q).normalize();
+		// Like the look, roll must interpolate from the previous tick, not start
+		// each frame with the entire next tick's rotation already applied.
+		screenUpO.set(screenUp);
+		carriedRoll = true;
 		q.transform(screenUp);
-		q.transform(screenUpO);
 		q.transform(syncedLook);
 		Vector3f look = q.transform(look(player.getYRot(), player.getXRot()));
 		player.setYRot(yaw(look, player.getYRot()));
@@ -341,7 +343,7 @@ final class FlightCamera {
 			upright(screenUp, syncedLook, level);
 			lastUp.set(up);
 		}
-		screenUpO.set(screenUp);
+		if (!carriedRoll || !free || placed) screenUpO.set(screenUp);
 		if (free) {
 			// In free space the transported screen up is authoritative. Reprojecting a normal almost parallel
 			// to the look amplifies rounding error at every tick and slowly rolls repeated pitch-only turns.
