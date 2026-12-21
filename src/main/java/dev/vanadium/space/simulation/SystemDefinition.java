@@ -144,7 +144,7 @@ public record SystemDefinition(List<BodyDefinition> bodies) {
 			var old = previous.body(parent.id());
 			if (parent.radius() <= old.radius() && parent.outerRadius() <= old.outerRadius()) continue;
 			var moon = result.body(child.id());
-			if (!MoonOrbits.clears(parent, moon))
+			if (MoonOrbits.needsFit(old, parent, moon))
 				result = result.relocate(MoonOrbits.fit(parent, moon, result.bodies));
 		}
 		return result;

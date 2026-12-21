@@ -98,6 +98,9 @@ public final class SolarWorld {
 					// Commit the corrected IDs with the old cursor before any terrain or entity writes.
 					DurableFiles.publish(saveRoot, path, root.toString().getBytes(StandardCharsets.UTF_8));
 				}
+				// The normal startup save commits this change before the first tick or player join.
+				if (!root.has("moon_orbit_repair_version") && simulation.upgradeMoonOrbit(moonOrbitRepaired))
+					moonOrbitRepaired = true;
 			} else {
 				simulation = new SolarSimulation(initial);
 				lastClock = CelestialWorld.clockTicks(server.overworld());
@@ -546,7 +549,10 @@ public final class SolarWorld {
 		root.addProperty("clock", lastClock);
 		root.addProperty("requested", requested);
 		root.addProperty("applied", applied);
-		if (moonOrbitRepaired) root.addProperty("moon_orbit_repaired", true);
+		if (moonOrbitRepaired) {
+			root.addProperty("moon_orbit_repaired", true); // Older releases also recognize the repair.
+			root.addProperty("moon_orbit_repair_version", 2);
+		}
 		root.add("terrain_clocks", terrain.clocks());
 		try {
 			// The receipt is only durable after its directory entry is forced; a rename alone can be lost.

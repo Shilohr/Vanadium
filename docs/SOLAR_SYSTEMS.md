@@ -36,9 +36,12 @@ Click the active inspector tab to give the preview more room.
   a parent carries its children's relative initial conditions. **Circular
   orbit** estimates an initial tangential velocity; other bodies can perturb it.
   When a parent grows, the editor checks each moon's closest approach. If
-  the orbit would enter the enlarged travel envelope, the editor moves the
-  moon outward as needed and sets a circular velocity in its orbital plane.
-  Undo restores the size and orbits together.
+  the orbit would enter the enlarged travel envelope, the editor places the
+  moon at least four parent radii away, center to center, and sets a circular
+  velocity in its orbital plane. Atmosphere, travel clearance and sibling
+  moons can require a wider orbit. Growing the planet again scales the
+  automatic fit. Safe custom orbits can be closer. Undo restores the size
+  and orbits together.
 - **Rotation:** rotation period in shared ticks, axial tilt relative to the
   orbital plane, axis longitude and orientation phase. Zero stops rotation.
   **Reverse** changes spin direction. **Tidal lock** sets the initial spin and
@@ -176,11 +179,18 @@ Use `/celestial` to list current physical IDs and `/celestial body <id>` to
 find a safe daylight landing. Creative flight also transfers between bodies
 as their local gravity becomes dominant.
 
-`/celestial moon` targets the original Moon. On older saves where the Moon
-started too close to the Overworld and still lacks clearance, this command
-repairs its orbit once before looking for a landing. The Moon keeps its
-terrain, size, name and seed. A normal eclipse can still prevent a daylight
-landing; try again when the Sun is visible.
+Older editor versions could leave the original Moon on the small preset's
+orbit after enlarging the Overworld. On load, Vanadium corrects that orbit
+if it still lacks clearance. It also recognizes the close circular orbit
+from the previous one-time repair. For an Overworld with a radius of 10,000
+blocks, the new fit starts at 40,000 blocks unless more clearance is needed.
+Only the Moon's current position and velocity change. The simulation then
+continues under gravity, so the distance can vary.
+
+`/celestial moon` targets the original Moon. It can also repair an older
+custom orbit that started too close and still lacks clearance. The Moon
+keeps its terrain, size, spin, name and seed. A normal eclipse can still
+prevent a daylight landing; try again when the Sun is visible.
 
 ## Collisions and persistence
 
