@@ -5,7 +5,6 @@ import dev.vanadium.core.CoreCavern;
 import dev.vanadium.cube.CubePlanetMath;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Interval;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.NoiseRouter;
@@ -225,9 +224,11 @@ public final class CubeDensityFunctions {
 		}
 
 		if (fn instanceof GradientFunction gf && gf.axis() == Direction.Axis.Y) {
+			int from = gradientY(gf.fromCoordinate(), squareFloor);
+			int to = gradientY(gf.toCoordinate(), squareFloor);
 			return new CubeRadialGradientFunction(
-				gf.fromCoordinate(),
-				gf.toCoordinate(),
+				from,
+				from == to ? to + 1 : to,
 				gf.fromValue(),
 				gf.toValue(),
 				centerY,
@@ -236,12 +237,22 @@ public final class CubeDensityFunctions {
 				innerBedrockRadius,
 				deepslateDepth,
 				rounding,
-				squareFloor && Math.max(gf.fromCoordinate(), gf.toCoordinate()) <= SQUARE_FLOOR_TOP,
+				squareFloor && Math.max(from, to) <= SQUARE_FLOOR_TOP,
 				gf.range()
 			);
 		}
 
 		return fn;
+	}
+
+	private static int gradientY(GradientFunction.Coordinate coordinate, boolean nether) {
+		// The radial sampler maps storage depth back to the original height before evaluating the gradient.
+		return switch (coordinate) {
+			case GradientFunction.Coordinate.Absolute(int y) -> y;
+			case GradientFunction.Coordinate.YAnchor(var anchor) -> nether
+				? anchor.resolveY(new net.minecraft.world.level.levelgen.VerticalAnchor.Context(0, 128, 32))
+				: VanillaHeights.vanillaY(anchor);
+		};
 	}
 
 	/** The height above the square cube along the axis of the face, which is the height in storage. */
@@ -393,11 +404,11 @@ public final class CubeDensityFunctions {
 		SamplerContext ctx, DensityBuffer buffer, DensityVolume volume, int centerY, double r, int rounding, SurfaceCache cache, SurfaceValue value
 	) {
 		double[] surface = new double[3];
-		int index = 0;
-		for (int z = 0; z < volume.sizeZ(); z++) {
-			int blockZ = volume.blockZ(z);
-			for (int x = 0; x < volume.sizeX(); x++) {
-				int blockX = volume.blockX(x);
+		for (int x = 0; x < volume.sizeX(); x++) {
+			int blockX = volume.blockX(x);
+			for (int z = 0; z < volume.sizeZ(); z++) {
+				int blockZ = volume.blockZ(z);
+				int index = volume.indexUnchecked(x, 0, z);
 				for (int y = 0; y < volume.sizeY(); y++) {
 					int blockY = volume.blockY(y);
 					CubePlanetMath.roundedCubeSurfacePoint(blockX, blockY - centerY, blockZ, r, rounding, surface);
@@ -450,7 +461,7 @@ public final class CubeDensityFunctions {
 		// The distance to the nearest edge, along the face: the largest coordinate is the face axis, the next is the edge.
 		double second = Math.max(Math.min(ax, ay), Math.min(Math.max(ax, ay), az));
 		double width = rounding + EDGE_LAND_WIDTH;
-		double t = Mth.clamp(1.0 - (r - second) / width, 0.0, 1.0);
+		double t = Math.clamp(1.0 - (r - second) / width, 0.0, 1.0);
 		return (float) (EDGE_LAND_BIAS * t * t * (3.0 - 2.0 * t));
 	}
 
@@ -550,7 +561,7 @@ public final class CubeDensityFunctions {
 				public float sampleValue(SamplerContext ctx, int x, int y, int z) {
 					int dy = y - cy;
 					double k = scale * half / Math.max(1, Math.max(Math.abs(x), Math.max(Math.abs(dy), Math.abs(z))));
-					float patch = Mth.clamp((float) ((noise.get(x * k, dy * k, z * k) - PATCH_THRESHOLD) / PATCH_FADE), 0.0f, 1.0f);
+					float patch = Math.clamp((float) ((noise.get(x * k, dy * k, z * k) - PATCH_THRESHOLD) / PATCH_FADE), 0.0f, 1.0f);
 					return solid + patch * (PATCH_DENSITY - solid);
 				}
 			};
@@ -620,7 +631,7 @@ public final class CubeDensityFunctions {
 						: height <= -core ? surface - 128.0f
 						: surface - CubePlanetMath.vanillaDepth(-height, deepslate, core);
 
-					float t = Mth.clamp((vanillaY - fromC) * invSpan, 0.0f, 1.0f);
+					float t = Math.clamp((vanillaY - fromC) * invSpan, 0.0f, 1.0f);
 					return fromV + t * deltaV;
 				}
 			};

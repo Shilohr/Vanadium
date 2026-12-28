@@ -4,8 +4,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.client.render.CubeSky;
-import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.fog.FogData;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -31,7 +29,7 @@ public abstract class FogRendererMixin {
 	 * and there is none between the camera and the terrain. The fog goes out with the same turn as the sky.
 	 */
 	@Inject(method = "setupFog", at = @At("RETURN"))
-	private void vanadium$noFogInOrbit(Camera camera, int renderDistance, DeltaTracker tracker, float darkness, ClientLevel level, CallbackInfoReturnable<FogData> cir) {
+	private void vanadium$noFogInOrbit(CallbackInfoReturnable<FogData> cir) {
 		float orbit = CubeSky.orbit();
 		// Rain and other weather thicken the fog over the whole cube, so it clears from the top of the stratosphere, faster than the sky turns.
 		float clear = Math.max(Math.min(2.0F * orbit, 1.0F), CubeSky.fogClear());

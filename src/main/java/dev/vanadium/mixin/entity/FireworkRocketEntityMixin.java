@@ -83,11 +83,15 @@ public abstract class FireworkRocketEntityMixin extends Projectile implements Fi
 	}
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/entity/LivingEntity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-	private void vanadium$atmosphericBoost(LivingEntity rider, Vec3 boosted, Operation<Void> original) {
+		target = "Lnet/minecraft/world/entity/LivingEntity;addDeltaMovement(DDD)V"))
+	private void vanadium$atmosphericBoost(LivingEntity rider, double x, double y, double z, Operation<Void> original) {
 		double density = GravityMotion.airDensity(rider);
-		original.call(rider, density >= 1 ? boosted
-			: GravityMotion.rocketBoost(rider.getDeltaMovement(), rider.getLookAngle(), density));
+		if (density >= 1) {
+			original.call(rider, x, y, z);
+		} else {
+			Vec3 delta = GravityMotion.rocketImpulse(rider.getDeltaMovement(), rider.getLookAngle(), density);
+			original.call(rider, delta.x, delta.y, delta.z);
+		}
 	}
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE",

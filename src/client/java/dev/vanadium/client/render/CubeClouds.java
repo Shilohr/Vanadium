@@ -62,6 +62,7 @@ public final class CubeClouds {
 	/** What the texture of each layer shows, to rebuild it only when that changes. */
 	private static final long[] TEXTURE_KEYS = new long[SeamLayout.FACES.length];
 	private static final List<CloudRenderer> SHOWN = new ArrayList<>();
+	private static boolean replacesVanilla;
 
 	/** The cloud cells of the unrolled belt: rows along X from {@link #firstRow}, columns along the loop. */
 	private static boolean @Nullable [][] pattern;
@@ -73,9 +74,9 @@ public final class CubeClouds {
 
 	private CubeClouds() {}
 
-	/** True while the cube draws its own layers in place of the one layer of vanilla. */
+	/** Regional clouds draw in the sky pass and leave SHOWN empty. The vanilla renderer was skipped in both cases. */
 	public static boolean active() {
-		return !SHOWN.isEmpty();
+		return replacesVanilla;
 	}
 
 	public static @Nullable Placement placement(Object renderer) {
@@ -96,11 +97,6 @@ public final class CubeClouds {
 		return NO_FADE;
 	}
 
-	/** In the OIT passes, only the first layer copies the main depth. */
-	public static boolean copiesDepth(Object renderer) {
-		return SHOWN.isEmpty() || SHOWN.getFirst() == renderer;
-	}
-
 	/**
 	 * Prepares the layers for the frame. Returns false outside the cube, where the vanilla layer draws. The arguments
 	 * are those of {@link CloudRenderer#prepare}.
@@ -109,6 +105,7 @@ public final class CubeClouds {
 		@Nullable SeamLayout layout, int color, CloudStatus status, float bottomY, int range, Vec3 cameraPos, long gameTime, float partialTicks
 	) {
 		SHOWN.clear();
+		replacesVanilla = layout != null;
 		if (layout == null) {
 			return false;
 		}
@@ -303,6 +300,9 @@ public final class CubeClouds {
 			}
 		}
 		Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
+		Arrays.fill(PLACEMENTS, null);
+		pattern = null;
+		replacesVanilla = false;
 		SHOWN.clear();
 	}
 }

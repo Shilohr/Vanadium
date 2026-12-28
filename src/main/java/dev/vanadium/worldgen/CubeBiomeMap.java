@@ -73,12 +73,12 @@ public final class CubeBiomeMap {
 			this.layout = SeamLayout.preview(cube);
 			this.edgeRounding = cube.edgeRounding();
 			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).vanadium$parameters(), this.layout);
-			RandomState state = RandomState.create(
-				noises, seed, settings.useLegacyRandomSource(), settings.defaultBlock(), settings.seaLevel(),
+			RandomState state = new RandomState(
+				noises, seed, settings.useLegacyRandomSource(),
 				CubeDensityFunctions.rewriteRouter(
 					CubeDensityFunctions.withClimateShift(settings.noiseRouter(), cube.temperature(), cube.humidity()),
 					this.layout.centerY, this.layout.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.edgeRounding, this.layout.land()
-				)
+				), new net.minecraft.world.level.levelgen.VerticalAnchor.Context(settings.noiseSettings().minY(), settings.noiseSettings().height(), settings.seaLevel())
 			);
 			this.randomState = state;
 			this.climate = state.createClimateSampler(SamplerContext.EMPTY_UNCACHED);

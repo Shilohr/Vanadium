@@ -3,14 +3,11 @@ package dev.vanadium.mixin.structure;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.vanadium.VanadiumMod;
 import dev.vanadium.cube.SeamLayout;
-import dev.vanadium.worldgen.VanillaHeights;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.WorldGenerationContext;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -33,33 +30,26 @@ public abstract class JigsawStructureMixin {
 
 	@WrapOperation(
 		method = "findGenerationPoint",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/heightproviders/HeightProvider;sample(Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/level/levelgen/WorldGenerationContext;)I")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/heightproviders/HeightProvider;sample(Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/level/levelgen/VerticalAnchor$Context;)I")
 	)
 	private int vanadium$startInBiome(
-		HeightProvider provider, RandomSource random, WorldGenerationContext heights, Operation<Integer> original,
+		HeightProvider provider, RandomSource random, VerticalAnchor.Context heights, Operation<Integer> original,
 		@Local(argsOnly = true) Structure.GenerationContext context
 	) {
 		// With a heightmap, the start height is a distance above the ground, not a vanilla Y, so the layers of the cube
 		// do not move it. Moved, it stood the start of a village or a modded tower in the air, by the stretch at Y 0.
 		if (((JigsawStructureAccessor) this).vanadium$projectStartToHeightmap().isPresent()) {
-			VanillaHeights vanilla = (VanillaHeights) heights;
-			SeamLayout layout = vanilla.vanadium$layout();
-			vanilla.vanadium$setLayout(null);
-			try {
-				return original.call(provider, random, heights);
-			} finally {
-				vanilla.vanadium$setLayout(layout);
-			}
+			return original.call(provider, random, new VerticalAnchor.Context(heights.minY(), heights.height(), heights.seaLevel()));
 		}
 		int height = original.call(provider, random, heights);
 		if (SeamLayout.of(context.chunkGenerator()) == null
-			|| !context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getResourceKey((Structure) (Object) this).filter(BuiltinStructures.ANCIENT_CITY::equals).isPresent()) {
+			|| context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.ANCIENT_CITY).value() != (Object) this) {
 			return height;
 		}
 		int x = QuartPos.fromBlock(context.chunkPos().getMinBlockX());
 		int z = QuartPos.fromBlock(context.chunkPos().getMinBlockZ());
 		for (int y = height; y >= context.heightAccessor().getMinY() + FLOOR_MARGIN; y -= STEP) {
-			if (context.validBiome().test(context.biomeResolver().getNoiseBiome(x, QuartPos.fromBlock(y), z))) {
+			if (context.validBiome().test(context.noiseBiomeResolver().getNoiseBiome(x, QuartPos.fromBlock(y), z))) {
 				return y;
 			}
 		}

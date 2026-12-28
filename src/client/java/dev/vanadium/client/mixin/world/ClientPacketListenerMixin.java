@@ -167,7 +167,7 @@ public abstract class ClientPacketListenerMixin implements TerrainView.Connectio
 		entity.moveOrInterpolateTo(target, entity.getYRot(), entity.getXRot());
 	}
 
-	@Inject(method = {"handleTeleportEntity", "handleEntityPositionSync"}, at = @At("TAIL"))
+	@Inject(method = {"handleTeleportEntity", "handleEntityPositionSync"}, at = @At("RETURN"))
 	private void vanadium$endRiderCarry(CallbackInfo ci) {
 		vanadium$riderCarried = false;
 	}

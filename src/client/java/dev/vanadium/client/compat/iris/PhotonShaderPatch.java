@@ -58,6 +58,19 @@ public final class PhotonShaderPatch {
 		});
 	}
 
+	/** Iris uses each registered name as a field declaration in the frame block. Array subscripts are invalid there. */
+	private static String bodyUniforms(String type, String name) {
+		StringBuilder code = new StringBuilder();
+		for (int i = 0; i < PhotonFrame.EXTRA_BODIES; i++) {
+			code.append("uniform ").append(type).append(' ').append(name).append(i).append(";\n");
+		}
+		code.append(type).append(' ').append(name).append("(int i) {\n");
+		for (int i = 0; i < PhotonFrame.EXTRA_BODIES - 1; i++) {
+			code.append("    if (i == ").append(i).append(") return ").append(name).append(i).append(";\n");
+		}
+		return code.append("    return ").append(name).append(PhotonFrame.EXTRA_BODIES - 1).append(";\n}\n").toString();
+	}
+
 	public static String patch(Path path, String source) {
 		Path root = path.getParent();
 		while (root != null && (root.getFileName() == null || !root.getFileName().toString().equals("shaders"))) root = root.getParent();
@@ -65,6 +78,7 @@ public final class PhotonShaderPatch {
 		pending = true;
 		String name = root.relativize(path).toString().replace('\\', '/');
 		if (name.equals("include/global.glsl")) return source + "\n" + shader("include/solar.glsl") + "\n"
+			+ bodyUniforms("mat4", "cpExtraPose") + bodyUniforms("vec2", "cpExtraShape") + bodyUniforms("vec3", "cpExtraColor")
 			+ resource("geometry.glsl").replace("// VANADIUM_SURFACE_INCLUDE",
 				shader("include/planet_surface.glsl") + "\n" + shader("include/surface_detail.glsl") + "\n" + shader("include/weather.glsl"));
 

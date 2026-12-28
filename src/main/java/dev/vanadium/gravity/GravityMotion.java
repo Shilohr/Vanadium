@@ -112,8 +112,12 @@ public final class GravityMotion {
 	 * A pure vacuum impulse is independent of frame velocity, including across a moving body handoff.
 	 */
 	public static Vec3 rocketBoost(Vec3 movement, Vec3 look, double density) {
+		return movement.add(rocketImpulse(movement, look, density));
+	}
+
+	public static Vec3 rocketImpulse(Vec3 movement, Vec3 look, double density) {
 		double steering = 0.5 * density;
-		return movement.add(
+		return new Vec3(
 			look.x * 0.1 + (look.x * 1.5 - movement.x) * steering,
 			look.y * 0.1 + (look.y * 1.5 - movement.y) * steering,
 			look.z * 0.1 + (look.z * 1.5 - movement.z) * steering);

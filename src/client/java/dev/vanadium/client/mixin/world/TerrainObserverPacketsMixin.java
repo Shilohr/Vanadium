@@ -74,7 +74,8 @@ public abstract class TerrainObserverPacketsMixin implements TerrainView.Connect
 			return;
 		}
 		var look = motion.look(entity, packet.yRot(), packet.xRot());
-		handle.call(new ClientboundEntityPositionSyncPacket(packet.id(), motion.path(entity, packet.position()), look.y, look.x, packet.onGround()));
+		handle.call(new ClientboundEntityPositionSyncPacket(packet.id(), motion.path(entity, packet.position()), look.y, look.x,
+			motion.from().lookTo(motion.to(), packet.yHeadRot(), 0).y, packet.onGround()));
 		entity.getPositionCodec().setBase(packet.position().endPosition());
 	}
 
@@ -114,10 +115,10 @@ public abstract class TerrainObserverPacketsMixin implements TerrainView.Connect
 		move.call(entity, motion == null ? velocity : motion.from().vectorTo(motion.to(), velocity));
 	}
 
-	@WrapOperation(method = "handleRotateMob", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpHeadTo(FI)V"))
-	private void vanadium$head(Entity entity, float yaw, int ticks, Operation<Void> turn) {
+	@WrapOperation(method = "handleRotateMob", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpHeadTo(F)V"))
+	private void vanadium$head(Entity entity, float yaw, Operation<Void> turn) {
 		var motion = vanadium$frame(entity);
-		turn.call(entity, motion == null ? yaw : motion.from().lookTo(motion.to(), yaw, 0).y, ticks);
+		turn.call(entity, motion == null ? yaw : motion.from().lookTo(motion.to(), yaw, 0).y);
 	}
 
 	@ModifyExpressionValue(method = "handleMinecartAlongTrack", at = @At(value = "INVOKE",

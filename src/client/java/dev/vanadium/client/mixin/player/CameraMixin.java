@@ -274,7 +274,7 @@ public abstract class CameraMixin implements CameraEye {
 
 	@Unique
 	private Quaternionf vanadium$smoothed(Quaternionf correction, float now) {
-		float t = Mth.clamp((now - this.vanadium$flipTime) / this.vanadium$smoothTicks, 0.0F, 1.0F);
+		float t = Math.clamp((now - this.vanadium$flipTime) / this.vanadium$smoothTicks, 0.0F, 1.0F);
 		float eased = t * t * (3.0F - 2.0F * t);
 		return new Quaternionf(correction).slerp(new Quaternionf(), eased);
 	}

@@ -12,7 +12,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttribute;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
 import net.minecraft.world.attribute.EnvironmentAttributes;
-import net.minecraft.world.attribute.WeatherAttributes;
 import net.minecraft.world.clock.ClockManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -78,7 +77,7 @@ public final class CubeTime {
 	}
 
 	private static double beyond(double value, double limit) {
-		return value - Mth.clamp(value, -limit, limit);
+		return value - Math.clamp(value, -limit, limit);
 	}
 
 	/** The direction from the cube toward the sun at a clock time, in cube coordinates. */

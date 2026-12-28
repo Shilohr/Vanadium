@@ -742,7 +742,7 @@ public final class SeamCrossing {
 			// yaw, so the away direction gives it.
 			Vec3 heading = look.x * look.x + look.z * look.z < 1.0E-6 ? away : look;
 			yRot = (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
-			xRot = (float) Math.toDegrees(Math.asin(Mth.clamp(-look.y, -1.0, 1.0)));
+			xRot = (float) Math.toDegrees(Math.asin(Math.clamp(-look.y, -1.0, 1.0)));
 		} else if (entity instanceof Projectile && entity.getDeltaMovement().lengthSqr() > 1.0E-7) {
 			// A projectile points along its flight, with its own sign convention, and eases to that direction each
 			// tick. Any other rotation here shows as a swing after the crossing.

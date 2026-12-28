@@ -10,7 +10,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import dev.vanadium.client.CubeFlight;
 import dev.vanadium.cube.SeamLayout;
 import dev.vanadium.space.CelestialSystem;
@@ -20,7 +20,6 @@ import dev.vanadium.space.LunarTerrain;
 import dev.vanadium.space.SolarShape;
 import dev.vanadium.time.CubeTime;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
@@ -31,14 +30,13 @@ import org.joml.Vector4f;
 
 /** Body-relative rendering avoids float precision loss at heliocentric distances. */
 public final class CelestialView {
-	private static final RenderPipeline SUN = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("vanadium_worlds", "pipeline/sun"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/sun"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/sun"))
-			.withVertexBinding(0, DefaultVertexFormat.POSITION)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build());
+	private static final RenderPipeline SUN = RenderPipeline.builder(CubePipelines.MATRICES_FOG)
+		.withLocation(Identifier.fromNamespaceAndPath("vanadium_worlds", "pipeline/sun"))
+		.withVertexShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/sun"))
+		.withFragmentShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/sun"))
+		.withVertexBinding(0, DefaultVertexFormat.POSITION)
+		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false)
+		.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build();
 	private static CelestialSystem system, meshSystem;
 	private static SeamLayout observerLayout;
 	private static Body observer;
@@ -112,6 +110,8 @@ public final class CelestialView {
 	public static void clear() {
 		RegionalClouds.clear();
 		system = meshSystem = null;
+		observerLayout = null;
+		observer = null;
 		planetRain = planetThunder = 0;
 		if (moonMesh != null && !moonMesh.isClosed()) moonMesh.close();
 		moonMesh = null;
@@ -192,7 +192,7 @@ public final class CelestialView {
 			RenderSystem.getModelViewMatrixCopy().mul(new Matrix4f().set(new Matrix3f(sunFrame).transpose())),
 			new Vector4f(radius, 1, 1, airless() ? 1 : rainBrightness), sunOrigin(),
 			new Matrix4f().set(sunFrame.mul(solar)));
-		pass.setPipeline(RenderSystem.getCompiledPipeline(SUN));
+		pass.setPipeline(RenderSystem.getCompiledPipeline(SUN, pass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
 		pass.setVertexBuffer(0, sunQuad.slice());
@@ -263,7 +263,7 @@ public final class CelestialView {
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy(),
 			new Vector4f(radius, system.atmosphere(body) ? 1 : 0, alpha, rounding), vector(sun).mul(Math.max(0.001F, sunlight)), frame);
 		pass.pushDebugGroup(() -> planet ? "Physical planet" : "Physical moon");
-		pass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE));
+		pass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE, pass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
 		pass.setVertexBuffer(0, mesh.slice());

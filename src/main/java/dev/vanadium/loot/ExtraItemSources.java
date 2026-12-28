@@ -43,6 +43,14 @@ public final class ExtraItemSources {
 		public static final MapCodec<Condition> CODEC = MapCodec.unit(new Condition());
 
 		@Override
+		public void validate(net.minecraft.world.level.storage.loot.ValidationContext context) {}
+
+		@Override
+		public Boolean constantValue(ConstantConditionEvaluationContext context) {
+			return null; // Depends on the active world's settings at loot time.
+		}
+
+		@Override
 		public MapCodec<Condition> codec() {
 			return CODEC;
 		}

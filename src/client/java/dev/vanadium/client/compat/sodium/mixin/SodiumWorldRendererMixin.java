@@ -1,7 +1,6 @@
 package dev.vanadium.client.compat.sodium.mixin;
 
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.vanadium.client.SeamClient;
 import dev.vanadium.client.compat.sodium.SeamFaces;
 import net.caffeinemc.mods.sodium.client.SodiumClientMod;
@@ -128,17 +127,17 @@ public abstract class SodiumWorldRendererMixin {
 	/** The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs. */
 	@Inject(method = "drawChunkLayer", at = @At("HEAD"))
 	private void vanadium$drawFacesWater(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
-		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
+		@Nullable OitStage stage, boolean waterMask, CallbackInfo ci) {
 		if (SeamFaces.active() && group == ChunkSectionLayerGroup.TRANSLUCENT) {
-			SeamFaces.draw(pass, group, matrices, sampler, stage, this.lastFogParameters, this.useTranslucencySorting);
+			SeamFaces.draw(pass, group, matrices, stage, waterMask, this.lastFogParameters, this.useTranslucencySorting);
 		}
 	}
 
 	@Inject(method = "drawChunkLayer", at = @At("TAIL"))
 	private void vanadium$drawFaces(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
-		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
+		@Nullable OitStage stage, boolean waterMask, CallbackInfo ci) {
 		if (SeamFaces.active() && group != ChunkSectionLayerGroup.TRANSLUCENT) {
-			SeamFaces.draw(pass, group, matrices, sampler, stage, this.lastFogParameters, this.useTranslucencySorting);
+			SeamFaces.draw(pass, group, matrices, stage, waterMask, this.lastFogParameters, this.useTranslucencySorting);
 		}
 	}
 

@@ -20,8 +20,8 @@ public abstract class EntityContactMixin {
 
 	@WrapOperation(
 		method = {
-			"getOnPos(F)Lnet/minecraft/core/BlockPos;", "move", "doCheckFallDamage", "applyMovementEmissionAndPlaySound",
-			"applyEffectsFromBlocks(Ljava/util/List;)V", "getBlockStateOnLegacy", "getBlockStateOn", "spawnSprintParticle"
+			"getOnPos(F)Lnet/minecraft/core/BlockPos;", "move", "updateFallDistanceAndCheckFallDamageForClientControlledEntity",
+			"applyMovementEmissionAndPlaySound", "applyEffectsFromBlocks(Ljava/util/List;Z)V", "getBlockStateOnLegacy", "getBlockStateOn", "spawnSprintParticle"
 		},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
 	)
@@ -48,7 +48,7 @@ public abstract class EntityContactMixin {
 		original.call(acting.getBlock(), level, acting, SeamContact.real(level, pos), entity, fallDistance);
 	}
 
-	@WrapOperation(method = "applyEffectsFromBlocks(Ljava/util/List;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/Block;stepOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/Entity;)V"))
+	@WrapOperation(method = "applyEffectsFromBlocks(Ljava/util/List;Z)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/Block;stepOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/Entity;)V"))
 	private void vanadium$stepOnAcrossSeam(Block block, Level level, BlockPos pos, BlockState state, Entity entity, Operation<Void> original) {
 		BlockState acting = SeamContact.acting(level, pos, state);
 		original.call(acting.getBlock(), level, SeamContact.real(level, pos), acting, entity);

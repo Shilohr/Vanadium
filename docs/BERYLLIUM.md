@@ -1,9 +1,10 @@
 # Optional Beryllium integration
 
 [Beryllium](https://github.com/Shilohr/Beryllium) is a separate optimization
-mod. Vanadium builds and runs without it. To use it, put the Fabric JAR for
-Minecraft 26.3 in `mods`. Stop the game or server before adding or removing it.
-No world conversion is needed.
+mod. Vanadium builds and runs without it. On Minecraft 26.4, put
+`beryllium-fabric-0.3.0+mc26.4.jar` in `mods`. This build requires exactly
+26.4. On 26.4.1, leave it out until a matching build is available.
+Stop the game or server before adding or removing it. No world conversion is needed.
 
 Both peers need the same Vanadium version. Each can choose independently
 whether to install Beryllium. For orbital sample reuse, install it on the

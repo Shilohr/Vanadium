@@ -217,7 +217,7 @@ public final class VoxyFaces {
 
 	private static void bindUnit(int unit, com.mojang.renderpearl.api.textures.GpuTextureView view, int sampler) {
 		GL45C.glBindSampler(unit, sampler);
-		GL45C.glBindTextureUnit(unit, ((com.mojang.renderpearl.backend.opengl.GlTexture) view.texture()).glId());
+		GL45C.glBindTextureUnit(unit, ((com.mojang.renderpearl.backend.opengl.GlTextureView) view).glId());
 	}
 
 	private static String replaceOnce(String path, String source, String find, String replacement) {

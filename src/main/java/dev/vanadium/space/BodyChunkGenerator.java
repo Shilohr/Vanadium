@@ -19,11 +19,10 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -84,12 +83,13 @@ public final class BodyChunkGenerator extends ChunkGenerator {
 	@Override public void spawnOriginalMobs(WorldGenRegion region) {}
 	@Override public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structures) {}
 
-	@Override public void createStructures(net.minecraft.core.RegistryAccess registries,
+	@Override public CompletableFuture<ChunkAccess> createStructures(net.minecraft.core.HolderGetter.Provider registries,
 			net.minecraft.world.level.chunk.ChunkGeneratorStructureState state, StructureManager manager, ChunkAccess chunk,
 			net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager templates,
 			net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> level) {
 		if ((world == null || !world.terrain().createStructureStarts(definition.id(), level, chunk)) && !isPageBank())
-			super.createStructures(registries, state, manager, chunk, templates, level);
+			return super.createStructures(registries, state, manager, chunk, templates, level);
+		return CompletableFuture.completedFuture(chunk);
 	}
 
 	public static double height(BodyDefinition body, Vec3 p) {
@@ -154,7 +154,7 @@ public final class BodyChunkGenerator extends ChunkGenerator {
 	}
 
 	@Override public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState random,
-			StructureManager structures, BiomeManager biomes, WorldGenRegion region, Set<Holder<Biome>> features) {
+			StructureManager structures, WorldGenRegion region, Set<Holder<Biome>> features) {
 		var ready = world == null ? CompletableFuture.<Void>completedFuture(null)
 			: world.terrain().prepare(this, chunk.getPos(), chunk.getMinY(), chunk.getMaxY());
 		return ready.thenApply(ignored -> buildTerrain(chunk));
@@ -202,20 +202,23 @@ public final class BodyChunkGenerator extends ChunkGenerator {
 			((dev.vanadium.mixin.space.ProtoChunkTicksAccessor<T>) target).vanadium$scheduleSaved(pending.tick());
 	}
 
-	@Override public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState random) {
+	@Override public int getFirstFreeHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState random) {
 		var columns = columns(x, z, level.getMinY(), level.getMaxY());
 		for (var column : columns.reversed()) for (int y = column.high; y >= column.low; y--)
 			if (type.isOpaque().test(sample(column.frame.local(new BlockPos(x, y, z))).state())) return y + 1;
 		return level.getMinY();
 	}
 	@Override public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState random) {
-		BlockState[] states = new BlockState[level.getHeight()];
-		java.util.Arrays.fill(states, Blocks.AIR.defaultBlockState());
-		for (var column : columns(x, z, level.getMinY(), level.getMaxY())) for (int y = column.low; y <= column.high; y++)
-			states[y - level.getMinY()] = sample(column.frame.local(new BlockPos(x, y, z))).state();
-		return new NoiseColumn(level.getMinY(), states);
+		NoiseColumn result = new NoiseColumn(level.getMinY(), level.getHeight());
+		for (var column : columns(x, z, level.getMinY(), level.getMaxY())) for (int y = column.low; y <= column.high; y++) {
+			BlockState state = sample(column.frame.local(new BlockPos(x, y, z))).state();
+			if (state.isAir()) continue;
+			if (state.getFluidState().isEmpty() || Heightmap.Types.OCEAN_FLOOR_WG.isOpaque().test(state)) result.setSolid(y);
+			else result.setFluid(y, state);
+		}
+		return result;
 	}
-	@Override public void addDebugScreenInfo(List<String> lines, RandomState random, BlockPos pos, SamplerContext context) {
-		lines.add(definition.name() + " [" + definition.id() + "]");
+	@Override public void addDebugScreenInfo(java.util.function.BiConsumer<String, String> lines, RandomState random, BlockPos pos, SamplerContext context) {
+		lines.accept(definition.name(), definition.id());
 	}
 }

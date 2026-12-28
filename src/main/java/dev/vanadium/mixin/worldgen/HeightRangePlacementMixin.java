@@ -27,7 +27,7 @@ public abstract class HeightRangePlacementMixin {
 
 	@Inject(method = "modify", at = @At("HEAD"), cancellable = true)
 	private void vanadium$keepDensity(PlacementContext context, RandomSource random, BlockPos origin, Consumer<BlockPos> output, CallbackInfo ci) {
-		float stretch = VanillaHeights.stretch(this.height, context);
+		float stretch = VanillaHeights.stretch(this.height, context.verticalAnchorContext());
 		// The vanilla layers stretch nothing, and the random sequence of the chunk then stays as in vanilla.
 		if (stretch == 1.0F) {
 			return;
@@ -37,7 +37,7 @@ public abstract class HeightRangePlacementMixin {
 			count++;
 		}
 		for (int i = 0; i < count; i++) {
-			output.accept(origin.atY(this.height.sample(random, context)));
+			output.accept(origin.atY(this.height.sample(random, context.verticalAnchorContext())));
 		}
 		ci.cancel();
 	}

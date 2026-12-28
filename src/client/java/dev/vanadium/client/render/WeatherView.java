@@ -5,7 +5,6 @@ import dev.vanadium.weather.WeatherGrid;
 import dev.vanadium.weather.WeatherModel;
 import dev.vanadium.weather.WeatherWorld;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -20,7 +19,7 @@ public final class WeatherView {
 	}
 	private static final java.util.Map<String, State> states = new java.util.HashMap<>();
 	private static String uploaded;
-	private static DynamicTexture texture;
+	private static CanvasTexture texture;
 	private static long clientTicks;
 	private static int revision;
 	private WeatherView() {}
@@ -79,8 +78,7 @@ public final class WeatherView {
 		String body = CelestialView.atmosphereBody().id();
 		if (state == null || !state.dirty && body.equals(uploaded)) return;
 		if (texture == null) {
-			texture = new DynamicTexture(() -> "Regional weather snapshots", 6 * WeatherGrid.SIDE, 4 * WeatherGrid.SIDE, false);
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
+			texture = new CanvasTexture("Regional weather snapshots", 6 * WeatherGrid.SIDE, 4 * WeatherGrid.SIDE, TEXTURE);
 		}
 		for (int frame = 0; frame < 2; frame++) {
 			float[] values = (frame == 0 ? state.previous : state.target).values;
@@ -99,7 +97,7 @@ public final class WeatherView {
 	}
 	public static void clear() {
 		states.clear(); clientTicks = 0; uploaded = null; revision++;
-		if (texture != null) Minecraft.getInstance().getTextureManager().release(TEXTURE);
+		if (texture != null) texture.close();
 		texture = null;
 	}
 }

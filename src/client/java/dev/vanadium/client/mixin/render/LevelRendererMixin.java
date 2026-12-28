@@ -17,7 +17,8 @@ import net.minecraft.client.renderer.CloudRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.chunk.ChunkSectionsToRender.ImprovedFogTextures;
 import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
@@ -31,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Final;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -64,29 +66,30 @@ public abstract class LevelRendererMixin {
 
 	@WrapOperation(
 		method = {"executeSolid", "executeClassicTransparency"},
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V")
 	)
 	private void vanadium$renderSeamGroup(
-		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, boolean wireframe,
+		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, @Nullable ImprovedFogTextures fog,
+		boolean wireframe, boolean waterMask,
 		Operation<Void> original
 	) {
-		original.call(draws, group, pass, sampler, atlas, wireframe);
+		original.call(draws, group, pass, sampler, atlas, fog, wireframe, waterMask);
 		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, group, pass, sampler, atlas, wireframe);
+			original.call(seam, group, pass, sampler, atlas, fog, wireframe, waterMask);
 		}
 	}
 
 	@WrapOperation(
 		method = "executeOit",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderOit(Lcom/mojang/renderpearl/api/textures/GpuSampler;Lnet/minecraft/client/renderer/oit/OitStage;Lnet/minecraft/client/renderer/oit/OitRenderPassProvider$Parameters;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderLayers")
 	)
 	private void vanadium$renderSeamOit(
-		ChunkSectionsToRender draws, GpuSampler sampler, OitStage stage, OitRenderPassProvider.Parameters params, GpuTextureView atlas,
-		GpuTextureView lightmap, Operation<Void> original
+		ChunkSectionsToRender draws, ChunkSectionLayer[] layers, GpuSampler sampler, RenderPass pass, GpuTextureView atlas,
+		GpuTextureView lightmap, @Nullable ImprovedFogTextures fog, boolean wireframe, OitStage stage, boolean waterMask, Operation<Void> original
 	) {
-		original.call(draws, sampler, stage, params, atlas, lightmap);
+		original.call(draws, layers, sampler, pass, atlas, lightmap, fog, wireframe, stage, waterMask);
 		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, sampler, stage, params, atlas, lightmap);
+			original.call(seam, layers, sampler, pass, atlas, lightmap, fog, wireframe, stage, waterMask);
 		}
 	}
 
@@ -172,7 +175,7 @@ public abstract class LevelRendererMixin {
 	}
 
 	/** In the cube, one cloud layer per face, which fold over the edges, in place of the one flat layer of vanilla. */
-	@WrapOperation(method = "prepareTranslucents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
+	@WrapOperation(method = {"prepareTranslucents", "lambda$addCloudsPass$0"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
 	private void vanadium$prepareCubeClouds(
 		CloudRenderer renderer, int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks, Operation<Void> original
 	) {
@@ -181,23 +184,12 @@ public abstract class LevelRendererMixin {
 		}
 	}
 
-	@WrapOperation(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
+	@WrapOperation(method = {"executeClassicTransparency", "lambda$addCloudsPass$0"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
 	private void vanadium$renderCubeClouds(CloudRenderer renderer, CloudStatus status, RenderPass renderPass, Operation<Void> original) {
 		if (CubeClouds.active()) {
 			CubeClouds.forEachShown(layer -> original.call(layer, status, renderPass));
 		} else {
 			original.call(renderer, status, renderPass);
-		}
-	}
-
-	@WrapOperation(method = "executeOit", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;renderOit(Lnet/minecraft/client/CloudStatus;Lnet/minecraft/client/renderer/oit/OitStage;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/oit/OitRenderPassProvider$Parameters;)V"))
-	private void vanadium$renderCubeCloudsOit(
-		CloudRenderer renderer, CloudStatus status, OitStage stage, GpuTextureView depth, OitRenderPassProvider.Parameters params, Operation<Void> original
-	) {
-		if (CubeClouds.active()) {
-			CubeClouds.forEachShown(layer -> original.call(layer, status, stage, depth, params));
-		} else {
-			original.call(renderer, status, stage, depth, params);
 		}
 	}
 

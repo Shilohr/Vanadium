@@ -9,9 +9,6 @@ uniform mat4 cpPlanetFromScene;
 uniform mat4 cpMoonFromScene;
 uniform mat4 cpMoonFromPlanet;
 uniform int cpExtraCount;
-uniform mat4 cpExtraPose[16];
-uniform vec2 cpExtraShape[16];
-uniform vec3 cpExtraColor[16];
 uniform vec3 cpMoonAlbedo;
 uniform mat4 cpPreviousClipFromPlanet;
 uniform mat3 cpStarsFromScene;
@@ -56,8 +53,7 @@ float cpAltitude(vec3 p) {
     return cpSdf(p, cpPlanetShape.x - cpPlanetShape.y, cpPlanetShape.y);
 }
 vec3 cpNormal(vec3 p) {
-    vec3 n = p - clamp(p, -cpPlanetShape.x + cpPlanetShape.y, cpPlanetShape.x - cpPlanetShape.y);
-    return dot(n, n) > 1e-8 ? normalize(n) : vec3(0, 1, 0);
+    return cdSurfaceNormal(p, cpPlanetShape.x - cpPlanetShape.y);
 }
 vec3 cpMoonDirection(vec3 p) {
     vec3 center = -transpose(mat3(cpMoonFromPlanet)) * cpMoonFromPlanet[3].xyz;
@@ -131,9 +127,11 @@ float cpLunarHit(vec3 planetOrigin, vec3 planetDir, float limit) {
 float cpOpaqueStop(vec3 planetOrigin, vec3 planetDir, float limit) {
     float stop = cpLunarHit(planetOrigin, planetDir, cpPlanetHit(planetOrigin, planetDir, limit));
     for (int i = 0; i < cpExtraCount; ++i) {
-        vec3 o = (cpExtraPose[i] * vec4(planetOrigin, 1)).xyz;
-        vec3 d = mat3(cpExtraPose[i]) * planetDir;
-        vec2 hit = cpInterval(o, d, cpExtraShape[i].x - cpExtraShape[i].y, cpExtraShape[i].y);
+        mat4 pose = cpExtraPose(i);
+        vec2 shape = cpExtraShape(i);
+        vec3 o = (pose * vec4(planetOrigin, 1)).xyz;
+        vec3 d = mat3(pose) * planetDir;
+        vec2 hit = cpInterval(o, d, shape.x - shape.y, shape.y);
         if (hit.y > 0.0) stop = min(stop, hit.x);
     }
     return stop;
@@ -189,7 +187,7 @@ float cpDiscVisibility(vec3 o, vec3 d, float core, float rounding, vec3 solarOri
     float beam = max(0.0, t) * spread;
     if (side > bound / cos(cpSunAngularRadius) + beam) return 1.0;
     if (t > 0.0 && side + beam < (core + rounding) * 0.99) return 0.0;
-    vec3 normal = normalize(o - clamp(o, -core, core));
+    vec3 normal = cdSurfaceNormal(o, core);
     if (dot(normal, d) > sin(cpSunAngularRadius)) return 1.0;
 #if defined PROGRAM_DEFERRED4
     if (cpFaceBlocksSun(o, normal, core, rounding, solarOrigin, solarFromBody)) return 0.0;
@@ -212,10 +210,12 @@ float cpSunVisibility(vec3 p) {
     float visible = planet * cpDiscVisibility(o, d, cpMoonShape.x - cpMoonShape.y, cpMoonShape.y,
         solarOrigin, cpSunFromPlanet * transpose(mat3(cpMoonFromPlanet)));
     for (int i = 0; i < cpExtraCount && visible > 0.0; ++i) {
-        vec3 eo = (cpExtraPose[i] * vec4(p, 1)).xyz;
-        vec3 ed = mat3(cpExtraPose[i]) * cpSunPlanet;
-        visible *= cpDiscVisibility(eo, ed, cpExtraShape[i].x - cpExtraShape[i].y, cpExtraShape[i].y,
-            solarOrigin, cpSunFromPlanet * transpose(mat3(cpExtraPose[i])));
+        mat4 pose = cpExtraPose(i);
+        vec2 shape = cpExtraShape(i);
+        vec3 eo = (pose * vec4(p, 1)).xyz;
+        vec3 ed = mat3(pose) * cpSunPlanet;
+        visible *= cpDiscVisibility(eo, ed, shape.x - shape.y, shape.y,
+            solarOrigin, cpSunFromPlanet * transpose(mat3(pose)));
     }
     return visible;
 }

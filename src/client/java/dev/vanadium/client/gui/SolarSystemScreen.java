@@ -649,13 +649,13 @@ public class SolarSystemScreen extends Screen {
 		return super.keyPressed(event);
 	}
 
-	@Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
+	@Override public void extractRenderState(GuiGraphicsExtractor g) {
 		g.fill(0, 0, width, height, 0xff0c1320);
 		g.fill(0, 0, width, NAV - 1, 0xff101b2b);
 		g.fill(0, height - 42, width, height, 0xff101b2b);
 		g.fill(GAP, height - 43, width - GAP, height - 42, 0xff294257);
 		if (panelOpen) g.fill(panelX - 2, NAV - 1, width - 4, mainBottom + 1, 0xff152131);
-		super.extractRenderState(g, mx, my, partial);
+		super.extractRenderState(g);
 		if (!hasWorld() || width >= 450) g.text(font, clipped(title.getString(), 110), GAP + 2, 10, 0xffe4f1fb, false);
 		int summaryX = hasWorld() ? 338 : 126;
 		int available = width - summaryX - 122;

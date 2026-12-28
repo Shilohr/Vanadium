@@ -1,14 +1,19 @@
 package dev.vanadium.mixin.structure;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.vanadium.VanadiumMod;
 import dev.vanadium.cube.CubePlanetMath;
 import dev.vanadium.cube.SeamLayout;
+import dev.vanadium.space.TerrainLineage;
 import dev.vanadium.worldgen.CubeSettings;
 import dev.vanadium.worldgen.SeamRandomState;
 import dev.vanadium.worldgen.structure.FoldedStarts;
 import dev.vanadium.worldgen.structure.StructureMargins;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.StructureManager;
@@ -22,7 +27,7 @@ import net.minecraft.world.level.levelgen.structure.StructureSet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** {@link net.minecraft.server.level.ChunkMap} calls this right after it makes the RandomState of a level. */
@@ -64,19 +69,31 @@ public abstract class ChunkGeneratorMixin {
 		}
 	}
 
+	/** A jigsaw height lookup can re-enter TerrainLineage.sample. A worker would wait on the caller
+	 * that's joining this future. Keep only the missing source start on the thread holding the lock. */
+	@ModifyArg(method = "createStructures", index = 1, at = @At(value = "INVOKE",
+		target = "Ljava/util/concurrent/CompletableFuture;supplyAsync(Ljava/util/function/Supplier;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"))
+	private Executor vanadium$sourceStartExecutor(Executor executor, @Local(argsOnly = true) ChunkAccess chunk) {
+		return chunk instanceof TerrainLineage.OriginalStructureChunk ? Runnable::run : executor;
+	}
+
 	/** After the starts of a chunk, the starts of other faces that fold over an edge into it. */
-	@Inject(method = "createStructures", at = @At("TAIL"))
-	private void vanadium$foldStarts(
-		RegistryAccess registries,
+	@ModifyReturnValue(method = "createStructures", at = @At("RETURN"))
+	private CompletableFuture<ChunkAccess> vanadium$foldStarts(
+		CompletableFuture<ChunkAccess> starts,
+		HolderGetter.Provider registries,
 		ChunkGeneratorStructureState state,
 		StructureManager structureManager,
 		ChunkAccess centerChunk,
 		StructureTemplateManager templates,
-		ResourceKey<Level> level,
-		CallbackInfo ci
+		ResourceKey<Level> level
 	) {
 		if ((Object) this instanceof NoiseBasedChunkGenerator generator && SeamLayout.isSeam(generator)) {
-			FoldedStarts.addTo(generator, registries, state, structureManager, centerChunk, templates, level);
+			return starts.thenApply(chunk -> {
+				FoldedStarts.addTo(generator, structureManager.registryAccess(), state, structureManager, chunk, templates, level);
+				return chunk;
+			});
 		}
+		return starts;
 	}
 }

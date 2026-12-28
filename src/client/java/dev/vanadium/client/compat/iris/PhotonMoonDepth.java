@@ -2,27 +2,32 @@ package dev.vanadium.client.compat.iris;
 
 import dev.vanadium.space.CelestialSystem;
 import dev.vanadium.space.LunarTerrain;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import dev.vanadium.client.render.CanvasTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 
 /** The same seeded relief as the distant lunar mesh, for passes that cannot read that mesh from terrain depth. */
 final class PhotonMoonDepth {
 	static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("vanadium_worlds", "moon_depth");
-	private static DynamicTexture texture;
+	private static CanvasTexture texture;
 	private static CelestialSystem lastSystem;
 	private static String lastBody;
 	private static final int WIDTH = 256, HEIGHT = 128;
 
 	private PhotonMoonDepth() {}
 
+	static void clear() {
+		if (texture != null) texture.close();
+		texture = null;
+		lastSystem = null;
+		lastBody = null;
+	}
+
 	static void prepare(CelestialSystem system) {
 		var body = dev.vanadium.client.render.CelestialView.shaderMoon();
 		if (system == null || system == lastSystem && body.id().equals(lastBody)) return;
 		if (texture == null) {
-			texture = new DynamicTexture(() -> "Lunar relief for Photon", WIDTH, HEIGHT, false);
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
+			texture = new CanvasTexture("Lunar relief for Photon", WIDTH, HEIGHT, TEXTURE);
 		}
 		for (int y = 0; y < HEIGHT; y++) {
 			double lat = Math.PI * ((y + 0.5) / HEIGHT - 0.5);

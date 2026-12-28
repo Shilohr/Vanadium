@@ -25,7 +25,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -70,7 +70,7 @@ public final class PlanetSurfaceStore {
 		ThreadLocal.withInitial(() -> new LinkedHashMap<>(1024, 0.75F, true));
 	private final LinkedHashMap<Key, Entry> tiles = new LinkedHashMap<>(256, 0.75F, true);
 	private final OrbitalSamples samples = new OrbitalSamples(REFINEMENT);
-	private final ThreadLocal<BiomeResolver> biomes;
+	private final ThreadLocal<NoiseBiomeResolver> biomes;
 	private final ConcurrentHashMap<ColumnId, Sample[]> captured = new ConcurrentHashMap<>();
 	// Accessed only on the server thread.
 	private final LinkedHashSet<ColumnId> dirty = new LinkedHashSet<>();
@@ -333,7 +333,7 @@ public final class PlanetSurfaceStore {
 				data[z * 16 + x] = GeneratedSurface.EMPTY;
 				continue;
 			}
-			var biome = chunk.getNoiseBiome(sx >> 2, y >> 2, sz >> 2).value();
+			var biome = chunk.getBiome(sx, y, sz).value();
 			boolean water = state.is(Blocks.WATER);
 			int color = state.getMapColor(source, pos).col;
 			if (water) color = PlanetMap.scale(biome.getWaterColor(), Math.clamp(
@@ -546,7 +546,7 @@ public final class PlanetSurfaceStore {
 		Sample cached = cache.get(key);
 		if (cached != null) return cached;
 		var generator = level.getChunkSource().getGenerator();
-		int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
+		int floor = generator.getFirstFreeHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
 		int sea = layout.seaLevelAt(x, z, generator.getSeaLevel());
 		boolean water = floor <= sea;
 		int top = Math.max(floor, sea);

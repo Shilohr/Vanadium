@@ -36,6 +36,17 @@ public final class FaceLightmaps {
 
 	private FaceLightmaps() {}
 
+	static void clear() {
+		ready = false;
+		for (int f = 0; f < FACES; f++) {
+			PENDING[f] = false;
+			PROBES[f] = null;
+			STATES[f] = null;
+			if (MAPS[f] != null) MAPS[f].close();
+			MAPS[f] = null;
+		}
+	}
+
 	public static @Nullable EnvironmentAttributeProbe probeOverride() {
 		return override;
 	}

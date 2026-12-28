@@ -50,10 +50,10 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 	}
 
 	// Powered ascent/descent follows its ground-relative control frame, including during a handoff.
-	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"))
-	private Vec3 vanadium$flyUpInAirFrame(Vec3 velocity, double x, double y, double z, Operation<Vec3> original) {
-		Vec3 change = CubeFlight.upInFrame((LocalPlayer) (Object) this, new Vec3(x, y, z));
-		return original.call(velocity, change.x, change.y, change.z);
+	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;addDeltaMovement(DDD)V"))
+	private void vanadium$flyUpInAirFrame(LocalPlayer player, double x, double y, double z, Operation<Void> original) {
+		Vec3 change = CubeFlight.upInFrame(player, new Vec3(x, y, z));
+		original.call(player, change.x, change.y, change.z);
 	}
 
 	@Inject(method = "aiStep", at = @At("TAIL"))

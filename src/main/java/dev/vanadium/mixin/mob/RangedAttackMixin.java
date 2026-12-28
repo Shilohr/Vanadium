@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin({RangedAttackGoal.class, RangedBowAttackGoal.class, RangedCrossbowAttackGoal.class, CrossbowAttack.class})
 public abstract class RangedAttackMixin {
-	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/monster/RangedAttackMob;performRangedAttack(Lnet/minecraft/world/entity/LivingEntity;F)V"))
+	@WrapOperation(method = {"tick", "crossbowAttack"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/monster/RangedAttackMob;performRangedAttack(Lnet/minecraft/world/entity/LivingEntity;F)V"))
 	private void vanadium$aimAcrossSeam(RangedAttackMob mob, LivingEntity target, float power, Operation<Void> original) {
 		SeamInteraction.withTargetShown((Entity) mob, target, () -> original.call(mob, target, power));
 	}

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = ShadowRenderer.class, remap = false)
 public abstract class IrisShadowRendererMixin {
 	@Inject(
-		method = "renderShadows",
+		method = "renderShadowPass",
 		at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/mixinterface/ShadowRenderListAccess;iris$endShadowRenderListScope()V")
 	)
 	private void vanadium$endFaceShadowScopes(CallbackInfo ci) {

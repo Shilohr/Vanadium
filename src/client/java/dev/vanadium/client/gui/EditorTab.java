@@ -18,9 +18,9 @@ final class EditorTab extends Button {
 		setTooltipDelay(java.time.Duration.ofMillis(650));
 	}
 
-	@Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partial) {
+	@Override protected void extractContents(GuiGraphicsExtractor g) {
 		var font = Minecraft.getInstance().font;
-		boolean hover = isHoveredOrFocused();
+		boolean hover = isHighlighted();
 		g.fill(getX(), getY(), getRight(), getBottom(), selected ? 0xff25475b : hover ? 0xff24394e : 0xff18283b);
 		if (selected) g.fill(getX(), getBottom() - 2, getRight(), getBottom(), 0xff75ddda);
 		if (hover) g.outline(getX(), getY(), width, height, isFocused() ? 0xffffdf90 : 0xff87bbcd);

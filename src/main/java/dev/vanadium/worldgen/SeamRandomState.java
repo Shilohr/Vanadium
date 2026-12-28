@@ -21,6 +21,8 @@ public interface SeamRandomState {
 	 * and the structure check of the Customize screen both use it, so that they place the same structures.
 	 */
 	static void setUp(RandomState random, CubeSettings settings, SeamLayout layout, NoiseGeneratorSettings noise, BiomeSource biomes) {
+		// The carver context is constructed before createState attaches the generator's own layout.
+		((VanillaHeights) (Object) random.verticalAnchors()).vanadium$setLayout(layout);
 		((SeamRandomState) (Object) random).vanadium$enableSeams(layout);
 		if (layout.flat() != null) {
 			((SeamRandomState) (Object) random).vanadium$enableFlat(noise.noiseRouter().finalDensity());

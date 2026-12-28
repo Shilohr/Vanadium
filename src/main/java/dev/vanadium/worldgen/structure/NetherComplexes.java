@@ -7,7 +7,7 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -76,7 +76,7 @@ public final class NetherComplexes {
 	 * to the nearest chunk of its face that has one, then to a face that holds neither kind. Some seeds
 	 * have no such chunk, so a bastion of a cube Nether generates in every biome (see StructureMixin).
 	 */
-	public static List<ChunkPos> positions(SeamLayout nether, long seed, StructureSet set, BiomeResolver biomes) {
+	public static List<ChunkPos> positions(SeamLayout nether, long seed, StructureSet set, NoiseBiomeResolver biomes) {
 		Random random = new Random(seed * 0x9E3779B97F4A7C15L + 0x4E37);
 		List<Integer> faces = new ArrayList<>();
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {

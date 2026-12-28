@@ -51,7 +51,9 @@ final class SolarBodyTree extends AbstractWidget {
 		rows.add(new Row(body, depth, !children.isEmpty()));
 		if (!collapsed.contains(body.id())) for (var child : children) append(rows, child, depth + 1);
 	}
-	@Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
+	@Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+		int mx = g.mouseX();
+		int my = g.mouseY();
 		var rows = rows(); var font = Minecraft.getInstance().font;
 		offset = Math.clamp(offset, 0, Math.max(0, rows.size() - visibleRows()));
 		g.fill(getX(), getY(), getRight(), getBottom(), 0xff101927);

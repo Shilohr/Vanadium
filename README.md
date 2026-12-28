@@ -1,6 +1,6 @@
 # Vanadium
 
-A Fabric mod for Minecraft 26.3 that makes the overworld a cube planet floating
+A Fabric mod for Minecraft 26.4 and 26.4.1 that makes the overworld a cube planet floating
 in space, with face-relative gravity, explorable solar systems, and regional weather.
 
 Vanadium is a fork of [Cubism by Coolpick](https://github.com/CoolpickB/Cubism).
@@ -12,14 +12,19 @@ Its mod ID is `vanadium_worlds`.
 
 | Mod loader | Minecraft Java Edition |
 | --- | --- |
-| [Fabric](docs/compatibility.md#fabric) | 26.3 |
+| [Fabric](docs/compatibility.md#fabric) | 26.4, 26.4.1 |
 
 ## Install and upgrade
 
-Install Java 25, Fabric Loader and [Fabric API for 26.3](https://modrinth.com/mod/fabric-api/version/EQKgpeKu).
-Put `vanadium-0.5.7.jar` in `mods`. Replace Cubism with Vanadium on both
-client and server, using the same Vanadium version. The two mods cannot be
-installed together.
+Install Java 25, Fabric Loader 0.20.1 or later and
+[Fabric API 0.170.1](https://modrinth.com/mod/fabric-api/version/PBs6hru1).
+Put `vanadium-0.5.8.jar` in `mods`. The same JAR works on both Minecraft
+versions. Use matching game and Vanadium versions on the client and server.
+Remove older Vanadium JARs and Cubism first.
+
+Before [upgrading a 26.3 world](docs/MIGRATION.md#upgrading-from-minecraft-263),
+back up the entire save and update your [optional mods](docs/compatibility.md#optional-integrations).
+For Minecraft 26.3, keep Vanadium 0.5.7.
 
 [Beryllium](docs/BERYLLIUM.md) is optional and installed separately. You can
 add or remove it on either side while the game or server is stopped.

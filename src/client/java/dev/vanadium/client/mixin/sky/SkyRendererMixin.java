@@ -42,7 +42,8 @@ public abstract class SkyRendererMixin {
 	@Unique
 	private static @Nullable Matrix3f vanadium$celestial;
 
-	@Inject(method = "extractRenderState", at = @At("TAIL"))
+	// 26.4 returns before the occluder setup in skies without a horizon disc, including the cube.
+	@Inject(method = "extractRenderState", at = @At("RETURN"))
 	private void vanadium$extractCelestial(ClientLevel level, float partialTicks, Camera camera, SkyRenderState state, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of(level);
 		vanadium$celestial = null;
@@ -58,8 +59,6 @@ public abstract class SkyRendererMixin {
 			CubeSky.setCelestial(vanadium$celestial);
 			net.minecraft.world.entity.Entity body = camera.entity();
 			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.vanadium.client.CubeFlight.timeFocus(body, partialTicks), ticks);
-			// The air already covers the sky below the horizon.
-			state.shouldRenderDarkDisc = false;
 		});
 	}
 
@@ -70,7 +69,7 @@ public abstract class SkyRendererMixin {
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V"))
 	private void vanadium$renderAir(SkyRenderer renderer, RenderPass renderPass, Vector3fc skyColor, Operation<Void> original) {
 		Matrix3f celestial = vanadium$celestial;
-		// A shader pack draws its own sky, and Iris has no program for the pipelines of the cube sky.
+		// A shader pack draws its own sky and atmosphere.
 		if (celestial == null || !CubeSky.active() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
 			original.call(renderer, renderPass, skyColor);
 			return;
@@ -83,8 +82,7 @@ public abstract class SkyRendererMixin {
 
 	/**
 	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack: Iris keeps the program of the mod for a pipeline that it has no program for, and the mesh writes no
-	 * depth, so the pack keeps it as the color of the sky.
+	 * shader pack: the Iris sky program writes the mesh into colortex0 without changing the sky depth.
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
 	private void vanadium$planetOverSun(

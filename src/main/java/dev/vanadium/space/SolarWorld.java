@@ -33,7 +33,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -53,7 +52,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -159,7 +157,7 @@ public final class SolarWorld {
 			holder.vanadium$setPlanet(body);
 			var type = server.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE)
 				.getOrThrow(VanadiumMod.cubeOverworldType(settings.columnMinY()));
-			mount(server, key, new LevelStem(type, generator), BiomeManager.obfuscateSeed(body.seed()));
+			mount(server, key, new LevelStem(type, generator));
 		}
 	}
 
@@ -226,14 +224,14 @@ public final class SolarWorld {
 		var type = (body.atmosphere() ? server.overworld() : server.getLevel(CelestialWorld.MOON)).dimensionTypeRegistration();
 		var generator = new BodyChunkGenerator(biome, body, key == dimension(id) ? java.util.Optional.empty() : java.util.Optional.of(key));
 		generator.attach(this);
-		return mount(server, key, new LevelStem(type, generator), body.seed());
+		return mount(server, key, new LevelStem(type, generator));
 	}
 
-	private static ServerLevel mount(MinecraftServer server, ResourceKey<Level> key, LevelStem stem, long seed) {
+	private static ServerLevel mount(MinecraftServer server, ResourceKey<Level> key, LevelStem stem) {
 		var access = (MinecraftServerAccessor) server;
 		var level = new ServerLevel(server, access.vanadium$executor(), access.vanadium$storage(),
 			new DerivedLevelData(server.getWorldData(), server.getWorldData().overworldData()),
-			key, stem, false, seed, List.of(), false);
+			key, stem, List.of(), false);
 		access.vanadium$levels().put(key, level);
 		SeamLayout.registerServerLevel(level);
 		return level;
@@ -244,7 +242,7 @@ public final class SolarWorld {
 		var existing = server.getLevel(REFUGE);
 		if (existing != null) return existing;
 		var flat = server.registryAccess().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT);
-		return mount(server, REFUGE, flat.value().overworld().orElseThrow(), server.overworld().getSeed());
+		return mount(server, REFUGE, flat.value().overworld().orElseThrow());
 	}
 
 	private RespawnData refugeSpawn(RespawnData source) {

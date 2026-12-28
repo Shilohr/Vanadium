@@ -7,12 +7,13 @@
 		"IrisCelestialUniformsMixin",
 		"IrisCrossingMatrixMixin",
 		"IrisCrossingPositionMixin",
-		"IrisExtendedShaderMixin",
-		"FaceProgramLifetimeMixin",
+		"IrisTerrainFrameMixin",
 		"IrisIncludeGraphMixin",
 		"IrisShadowMatricesMixin",
 		"IrisShaderPackMixin",
-		"IrisShadowRendererMixin"
+		"IrisShadowRendererMixin",
+		"IrisSkyProgramsMixin",
+		"IrisWorldRenderPassMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

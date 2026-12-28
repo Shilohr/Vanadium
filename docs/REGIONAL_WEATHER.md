@@ -39,7 +39,7 @@ snapshots and use the same rounded-surface footprint for rain and cloud columns.
 - `/weather clear`, `/weather rain` and `/weather thunder` apply temporary
   planet-wide overrides. Clear stops precipitation while allowing dry clouds.
   Transitions take about five seconds, plus snapshot interpolation.
-- Minecraft 26.3 accepts tick durations and time suffixes, for example
+- Minecraft accepts tick durations and time suffixes, for example
   `/weather thunder 60s`. The override expires back into the evolving natural
   weather.
 - `minecraft:advance_weather` freezes transport, detail motion and remaining

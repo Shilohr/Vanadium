@@ -17,8 +17,7 @@ void main() {
     float footprint = max(length(dFdx(cubePosition)), length(dFdy(cubePosition)));
     float range = distance(cubePosition, TextureMat[3].xyz);
     if (range < abs(TextureMat[3].w)) discard;
-    float inner = max(1.0, ColorModulator.x - ColorModulator.w);
-    vec3 normal = normalize(cubePosition - clamp(cubePosition, -inner, inner));
+    vec3 normal = cdSurfaceNormal(cubePosition, ColorModulator.x - ColorModulator.w);
     // The day and night of the planet follow the smooth normal. The normal of the face under the pixel, from the
     // slope of the position on the screen, shades the walls and tops of the columns against the sun. Culling leaves
     // only faces toward the camera, so the normal is turned toward it.

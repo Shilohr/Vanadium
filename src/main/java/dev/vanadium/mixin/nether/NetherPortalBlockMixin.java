@@ -61,7 +61,7 @@ public abstract class NetherPortalBlockMixin {
 			Operation<Optional<BlockPos>> original, @Local(argsOnly = true) ServerLevel target) {
 		var bindings = TerrainBlockAccess.bindings(target);
 		if (bindings == null || bindings.pageFrameAt(target.dimension(), goal) == null) return original.call(forcer, goal, nether, border);
-		return target.getPoiManager().existsAtPosition(PoiTypes.NETHER_PORTAL, goal) && target.getBlockState(goal).is(Blocks.NETHER_PORTAL)
+		return target.getPoiManager().existsAtPosition(PoiTypes.NETHER_PORTAL.unwrapKey().orElseThrow(), goal) && target.getBlockState(goal).is(Blocks.NETHER_PORTAL)
 			? Optional.of(goal) : Optional.empty();
 	}
 }

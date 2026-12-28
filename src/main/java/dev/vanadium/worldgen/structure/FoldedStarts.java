@@ -12,17 +12,13 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.StructureManager;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
-import net.minecraft.world.level.levelgen.LegacyRandomSource;
-import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
-import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -42,7 +38,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 
 /**
  * Lets a jigsaw structure (a village, an outpost, an ancient city), a mineshaft or a Nether fortress cross an edge of the cube. The structure is laid
@@ -233,7 +228,7 @@ public final class FoldedStarts {
 		StructurePiece piece, BoundingBox folded, SeamFold.Fold fold, RegistryAccess registries, StructureTemplateManager templates
 	) {
 		// Mineshaft and fortress pieces do not read from the resource manager.
-		StructurePieceSerializationContext context = new StructurePieceSerializationContext(null, registries, templates);
+		StructurePieceSerializationContext context = new StructurePieceSerializationContext(registries, templates);
 		CompoundTag tag = piece.createTag(context);
 		tag.store("BB", BoundingBox.CODEC, folded);
 		int facing = tag.getIntOr("O", -1);
@@ -305,38 +300,8 @@ public final class FoldedStarts {
 		if (!set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
 			return null;
 		}
-		List<StructureSet.StructureSelectionEntry> options = new ArrayList<>(set.value().structures());
-		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
-		random.setLargeFeatureSeed(state.getLevelSeed(), chunkX, chunkZ);
-		int total = 0;
-		for (StructureSet.StructureSelectionEntry option : options) {
-			total += option.weight();
-		}
-		while (!options.isEmpty()) {
-			int choice = options.size() == 1 ? 0 : random.nextInt(total);
-			int index = 0;
-			if (options.size() > 1) {
-				for (StructureSet.StructureSelectionEntry option : options) {
-					choice -= option.weight();
-					if (choice < 0) {
-						break;
-					}
-					index++;
-				}
-			}
-			StructureSet.StructureSelectionEntry selected = options.get(index);
-			Structure structure = selected.structure().value();
-			Predicate<Holder<Biome>> validBiome = structure.biomes()::contains;
-			StructureStart start = structure.generate(
-				selected.structure(), level, registries, generator, generator.getBiomeSource(), climate, state.randomState(),
-				templates, state.getLevelSeed(), new ChunkPos(chunkX, chunkZ), 0, heights, validBiome
-			);
-			if (start.isValid()) {
-				return start;
-			}
-			options.remove(index);
-			total -= selected.weight();
-		}
-		return null;
+		// Use the same weighted retries and random stream as the asynchronous chunk task.
+		return set.value().tryGenerateStartInChunk(generator, registries, state, new ChunkPos(chunkX, chunkZ),
+			heights, templates, level, climate);
 	}
 }

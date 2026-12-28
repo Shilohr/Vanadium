@@ -235,10 +235,11 @@ public abstract class LivingEntityMixin extends Entity {
 		return pull == null ? adjusted : movement.subtract(pull.scale(adjusted.y - movement.y));
 	}
 
-	@WrapOperation(method = "travelInLava", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"))
-	private Vec3 vanadium$lavaPull(Vec3 movement, double x, double y, double z, Operation<Vec3> original) {
+	@WrapOperation(method = "travelInLava", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;addDeltaMovement(DDD)V"))
+	private void vanadium$lavaPull(LivingEntity entity, double x, double y, double z, Operation<Void> original) {
 		Vec3 pull = GravityMotion.pull(this);
-		return pull == null ? original.call(movement, x, y, z) : movement.subtract(pull.scale(y));
+		if (pull == null) original.call(entity, x, y, z);
+		else original.call(entity, x - y * pull.x, -y * pull.y, z - y * pull.z);
 	}
 
 	/** Gravity and lift act along physical up, including when velocity is temporarily in the flight frame. */

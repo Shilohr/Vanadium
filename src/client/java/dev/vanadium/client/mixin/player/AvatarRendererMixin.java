@@ -67,7 +67,7 @@ public abstract class AvatarRendererMixin {
 		// A storage handoff carries the torso's yaw lag with the look. Apply that lag about model up: projecting a
 		// storage-horizontal torso discarded its turned vertical component and flipped it when crossing looking up.
 		float lag = state.isFallFlying ? 0.0F : Mth.wrapDegrees(worldYaw - state.bodyRot);
-		float bodyRot = heading - Mth.clamp(lag, -85.0F, 85.0F);
+		float bodyRot = heading - Math.clamp(lag, -85.0F, 85.0F);
 		if (!state.isFallFlying && !player.isPassenger()) {
 			// Near a viewing pole the screen's projected heading can swing back and forth between tick endpoints,
 			// even while model up and gaze move smoothly. Interpolate the endpoint torso poses instead; the head
@@ -110,7 +110,7 @@ public abstract class AvatarRendererMixin {
 		float yaw = worldLook.horizontalDistanceSqr() > 1.0E-10
 			? (float) Math.toDegrees(Math.atan2(-worldLook.x, worldLook.z))
 			: Mth.rotLerp(partialTicks, player.yRotO, player.getYRot());
-		return heading - Mth.clamp(Mth.wrapDegrees(yaw - body), -85.0F, 85.0F);
+		return heading - Math.clamp(Mth.wrapDegrees(yaw - body), -85.0F, 85.0F);
 	}
 
 	@Inject(method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at = @At("HEAD"))

@@ -10,8 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The ServerLevel constructor argument is the obfuscated biome seed. ChunkMap and
- * StructureCheck read the raw world seed separately, both during construction. */
+/** Keep the level seed used by decoration in sync with the seed used to build the planet's structure checks. */
 @Mixin(ServerLevel.class)
 public abstract class PlanetSeedMixin {
 	@Unique private @Nullable BodyDefinition vanadium$seedOwner;
