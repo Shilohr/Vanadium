@@ -17,8 +17,6 @@ import net.minecraft.nbt.visitors.FieldSelector;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.ProtoChunk;
-import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -89,15 +87,15 @@ final class InheritedStructures {
 		if (cached != null) return cached;
 		if (!level.structureManager().shouldGenerateStructures()
 			&& !(level.getChunkSource().getGenerator() instanceof BodyChunkGenerator body && body.inheritsTerrain())) return new CompoundTag();
-		var chunk = new ProtoChunk(column.pos, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
+		var chunk = new TerrainLineage.OriginalStructureChunk(column.pos, level);
 		var source = level.getChunkSource();
 		var context = StructurePieceSerializationContext.fromLevel(level);
 		source.getGenerator().createStructures(level.registryAccess(), source.getGeneratorState(), level.structureManager(),
-			chunk, context.structureTemplateManager(), level.dimension());
+			chunk, context.structureTemplateManager(), level.dimension()).join();
 		var registry = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
 		var result = new CompoundTag();
 		chunk.getAllStarts().forEach((type, start) -> {
-			if (start.isValid()) result.put(registry.getKey(type).toString(), start.createTag(context, column.pos));
+			result.put(registry.getKey(type).toString(), start.createTag(context, column.pos));
 		});
 		original.put(column, result);
 		return result;
@@ -149,7 +147,7 @@ final class InheritedStructures {
 		int reach = REACH * 16;
 		for (String name : starts.keySet()) {
 			var start = starts.getCompoundOrEmpty(name);
-			if (start.getStringOr("id", "").equals(StructureStart.INVALID_START_ID)) continue;
+			if (start.getStringOr("id", "").equals("INVALID")) continue;
 			var type = registry.getValue(Identifier.parse(name));
 			if (type == null) continue; // Opaque structure data remains in the immutable source.
 			var children = start.getListOrEmpty("Children");
@@ -265,7 +263,7 @@ final class InheritedStructures {
 	/** Keep manually placed starts, map usage, and pieces already published by an earlier repair. */
 	private static void mergeStart(CompoundTag starts, String name, CompoundTag inherited) {
 		var existing = starts.getCompound(name);
-		if (existing.isEmpty() || existing.get().getStringOr("id", "").equals(StructureStart.INVALID_START_ID)) {
+		if (existing.isEmpty() || existing.get().getStringOr("id", "").equals("INVALID")) {
 			starts.put(name, inherited);
 			return;
 		}

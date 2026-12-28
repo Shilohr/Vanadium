@@ -2,6 +2,7 @@ package dev.vanadium.mixin.migration;
 
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.NbtAccounter;
@@ -22,9 +23,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(LevelStorageSource.class)
 public abstract class WorldGenSettingsReadMixin {
 	@Redirect(method = "getLevelDataAndDimensions", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/level/storage/LevelStorageSource;readExistingSavedData(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;Lnet/minecraft/core/HolderLookup$Provider;Lnet/minecraft/world/level/saveddata/SavedDataType;)Lcom/mojang/serialization/DataResult;"))
+		target = "Lnet/minecraft/world/level/storage/LevelStorageSource;readExistingSavedData(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;Lnet/minecraft/core/HolderGetter$Provider;Lnet/minecraft/world/level/saveddata/SavedDataType;)Lcom/mojang/serialization/DataResult;"))
 	private static <T extends SavedData> DataResult<T> vanadium$requireSavedGeneration(
-			LevelStorageSource.LevelStorageAccess access, HolderLookup.Provider registries, SavedDataType<T> type,
+			LevelStorageSource.LevelStorageAccess access, HolderGetter.Provider registries, SavedDataType<T> type,
 			LevelStorageSource.LevelStorageAccess outerAccess, Dynamic<?> levelData, WorldDataConfiguration config,
 			Registry<LevelStem> dimensions, HolderLookup.Provider outerRegistries) {
 		boolean managed = levelData.get("DataPacks").get("Enabled").asStream()

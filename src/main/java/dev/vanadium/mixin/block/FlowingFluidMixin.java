@@ -14,7 +14,6 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -110,17 +109,17 @@ public abstract class FlowingFluidMixin {
 				continue;
 			}
 			FluidState other = level.getFluidState(owner);
-			if (!other.getType().isSame(self)) {
+			if (!other.is(self)) {
 				continue;
 			}
 			if (owner.getY() > pos.getY()) {
-				return self.getFlowing(8, true);
+				return self.getFlowing(8);
 			}
 			if (owner.getY() == pos.getY() && direction.getAxis() == Direction.Axis.Y) {
 				amount = Math.max(amount, other.getAmount() - this.getDropOff(level));
 			}
 		}
-		return amount == fluid.getAmount() ? fluid : amount <= 0 ? fluid : self.getFlowing(amount, false);
+		return amount == fluid.getAmount() ? fluid : amount <= 0 ? fluid : self.getFlowing(amount);
 	}
 
 	@Inject(method = "spread", at = @At("HEAD"), cancellable = true)
@@ -172,7 +171,7 @@ public abstract class FlowingFluidMixin {
 			return true;
 		}
 		this.spreadToSides(level, pos, fluidState, state);
-		int amount = fluidState.getValue(FlowingFluid.FALLING) ? 7 : fluidState.getAmount() - this.getDropOff(level);
+		int amount = fluidState.isFalling() ? 7 : fluidState.getAmount() - this.getDropOff(level);
 		BlockState belowState = SeamInteraction.stateAcrossSeam(level, layout, below);
 		if (amount > 0 && this.canMaybePassThrough(level, pos, state, Direction.DOWN, below, belowState, belowState.getFluidState())) {
 			this.spreadTo(level, below, belowState, Direction.DOWN, fluidState);
@@ -202,12 +201,12 @@ public abstract class FlowingFluidMixin {
 		return original.call(self, level, from, fromState, direction, to, toState, toFluid) && !this.vanadium$climbs(level, from, to);
 	}
 
-	@WrapOperation(method = "getSlopeDistance", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FlowingFluid;canPassThrough(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
+	@WrapOperation(method = "getSlopeDistance", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FlowingFluid;canPassThrough(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
 	private boolean vanadium$searchInFace(
-		FlowingFluid self, BlockGetter level, Fluid fluid, BlockPos from, BlockState fromState, Direction direction, BlockPos to, BlockState toState, FluidState toFluid,
+		FlowingFluid self, BlockGetter level, BlockPos from, BlockState fromState, Direction direction, BlockPos to, BlockState toState, FluidState toFluid,
 		Operation<Boolean> original
 	) {
-		return original.call(self, level, fluid, from, fromState, direction, to, toState, toFluid) && !this.vanadium$climbs(level, from, to);
+		return original.call(self, level, from, fromState, direction, to, toState, toFluid) && !this.vanadium$climbs(level, from, to);
 	}
 
 	@Unique

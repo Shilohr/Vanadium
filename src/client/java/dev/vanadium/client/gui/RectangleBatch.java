@@ -1,11 +1,10 @@
 package dev.vanadium.client.gui;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.joml.Matrix3x2f;
@@ -45,7 +44,7 @@ final class RectangleBatch {
 
 	private record Geometry(Matrix3x2fc pose, List<Rect> rectangles, @Nullable ScreenRectangle scissorArea,
 			ScreenRectangle bounds) implements GuiElementRenderState {
-		@Override public RenderPipeline pipeline() { return RenderPipelines.GUI; }
+		@Override public GuiPipeline pipeline() { return GuiPipeline.DEFAULT; }
 		@Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
 		@Override public void buildVertices(VertexConsumer vertices) {
 			// Preserve vanilla winding, draw order and alpha blending inside the single submission.

@@ -33,14 +33,25 @@ public final class PhotonFrame {
 	private static final Vector3f lastCamera = new Vector3f();
 	private static final Vector3f lastSolarOrigin = new Vector3f(Float.NaN);
 	private static final Matrix4f[] solarSamples = {new Matrix4f(), new Matrix4f(), new Matrix4f(), new Matrix4f()};
-	private static final int EXTRA_BODIES = 16;
+	static final int EXTRA_BODIES = 16;
 	private static java.util.List<Body> extras = java.util.List.of();
 	private static String lastPrimary, lastSecondary;
 	private static long lastImpact;
 
 	private PhotonFrame() {}
 
-	public static void reset() { valid = false; lastSystem = null; sampledFrame = -2; }
+	public static void reset() {
+		valid = false;
+		lastSystem = null;
+		lastLevel = null;
+		sampledFrame = -2;
+	}
+
+	public static void clearWorld() {
+		reset();
+		extras = java.util.List.of();
+		PhotonMoonDepth.clear();
+	}
 
 	/** Native body meshes share the pack's reduced G-buffer viewport when temporal upscaling is enabled. */
 	public static float renderScale() {
@@ -57,7 +68,7 @@ public final class PhotonFrame {
 		sampledFrame = frame;
 		var client = Minecraft.getInstance();
 		var system = CelestialView.system();
-		var fluid = client.gameRenderer.mainCamera().getFluidInCamera();
+		var fluid = client.gameRenderer.mainCamera().getFogType();
 		if (PhotonShaderPatch.active()) PhotonMoonDepth.prepare(system);
 		planet.set(CelestialView.bodyFromScene(CelestialView.atmosphereBody()));
 		moon.set(CelestialView.bodyFromScene(CelestialView.shaderMoon()));
@@ -114,15 +125,15 @@ public final class PhotonFrame {
 		u.uniform1i(perFrame, "cpExtraCount", () -> { sample(); return extras.size(); });
 		for (int i = 0; i < EXTRA_BODIES; i++) {
 			int index = i;
-			u.uniformMatrix(perFrame, "cpExtraPose[" + i + "]", () -> {
+			u.uniformMatrix(perFrame, "cpExtraPose" + i, () -> {
 				sample();
 				return index >= extras.size() ? new Matrix4f() : CelestialView.bodyFromScene(extras.get(index)).mul(new Matrix4f(planet).invert());
 			});
-			u.uniform2f(perFrame, "cpExtraShape[" + i + "]", () -> {
+			u.uniform2f(perFrame, "cpExtraShape" + i, () -> {
 				sample();
 				return index >= extras.size() ? new Vector2f() : new Vector2f(CelestialView.system().radius(extras.get(index)), CelestialView.system().rounding(extras.get(index)));
 			});
-			u.uniform3f(perFrame, "cpExtraColor[" + i + "]", () -> { sample(); return index >= extras.size() ? new Vector3f() : color(extras.get(index)); });
+			u.uniform3f(perFrame, "cpExtraColor" + i, () -> { sample(); return index >= extras.size() ? new Vector3f() : color(extras.get(index)); });
 		}
 		u.uniform3f(perFrame, "cpMoonAlbedo", () -> color(CelestialView.shaderMoon()));
 		u.uniformMatrix(perFrame, "cpPreviousClipFromPlanet", () -> { sample(); return previousClip; });

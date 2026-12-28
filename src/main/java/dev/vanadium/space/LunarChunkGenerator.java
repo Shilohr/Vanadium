@@ -8,11 +8,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,7 +23,6 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -94,7 +92,7 @@ public final class LunarChunkGenerator extends ChunkGenerator {
 
 	@Override
 	public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState random,
-			StructureManager structures, BiomeManager biomes, WorldGenRegion region, Set<Holder<Biome>> features) {
+			StructureManager structures, WorldGenRegion region, Set<Holder<Biome>> features) {
 		if (!layout.emptyChunk(chunk.getPos())) {
 			BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 			for (int x = chunk.getPos().getMinBlockX(); x <= chunk.getPos().getMaxBlockX(); x++) {
@@ -112,7 +110,7 @@ public final class LunarChunkGenerator extends ChunkGenerator {
 		return CompletableFuture.completedFuture(chunk);
 	}
 
-	@Override public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState random) {
+	@Override public int getFirstFreeHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState random) {
 		for (int y = Math.min(level.getMaxY(), 319); y >= Math.max(level.getMinY(), -64); y--) {
 			if (!state(x, y, z).isAir()) return y + 1;
 		}
@@ -120,11 +118,13 @@ public final class LunarChunkGenerator extends ChunkGenerator {
 	}
 
 	@Override public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState random) {
-		BlockState[] states = new BlockState[getGenDepth()];
-		for (int i = 0; i < states.length; i++) states[i] = state(x, i + getMinY(), z);
-		return new NoiseColumn(getMinY(), states);
+		NoiseColumn column = new NoiseColumn(getMinY(), getGenDepth());
+		for (int y = getMinY(); y <= column.maxBlockY(); y++) {
+			if (!state(x, y, z).isAir()) column.setSolid(y);
+		}
+		return column;
 	}
-	@Override public void addDebugScreenInfo(List<String> lines, RandomState random, BlockPos pos, SamplerContext context) {
-		lines.add("Moon: " + system.moonRadius * 2 + " blocks, 1/6 gravity");
+	@Override public void addDebugScreenInfo(java.util.function.BiConsumer<String, String> lines, RandomState random, BlockPos pos, SamplerContext context) {
+		lines.accept("Moon", system.moonRadius * 2 + " blocks, 1/6 gravity");
 	}
 }

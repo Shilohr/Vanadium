@@ -2,6 +2,16 @@
 // No derivatives here: callers supply the pixel footprint, including reflected/TAAU views.
 #ifndef VANADIUM_SURFACE_DETAIL
 #define VANADIUM_SURFACE_DETAIL
+// Depressions can be deeper than the rounding. Inside the core use the nearest face
+// with the same tie order as CubePlanetMath.roundedCubeSurfacePoint.
+vec3 cdSurfaceNormal(vec3 p, float core) {
+    vec3 n = p - clamp(p, -core, core);
+    if (dot(n, n) > 1e-12) return normalize(n);
+    vec3 a = abs(p);
+    if (a.y >= max(a.x, a.z)) return vec3(0, p.y < 0.0 ? -1.0 : 1.0, 0);
+    if (a.x >= a.z) return vec3(sign(p.x), 0, 0);
+    return vec3(0, 0, sign(p.z));
+}
 float cdHash(vec3 p) {
     p = fract(p * 0.1031);
     p += dot(p, p.yzx + 33.33);

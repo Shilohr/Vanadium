@@ -12,14 +12,21 @@ body:
     id: version
     attributes:
       label: Vanadium version
-      placeholder: 0.5.7
+      placeholder: 0.5.8
+    validations:
+      required: true
+  - type: input
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      placeholder: 26.4.1
     validations:
       required: true
   - type: textarea
     id: mods
     attributes:
       label: Other mods and shader pack
-      description: List all mods in the mods folder, with versions. If you use a shader pack, give its name, version and profile.
+      description: List your mods and versions. For rendering problems, include the graphics backend (Vulkan or OpenGL) and any shader pack name, version and profile.
     validations:
       required: true
   - type: dropdown

@@ -1,4 +1,18 @@
-# Cubism → Vanadium, migration v1
+# Upgrading Vanadium
+
+## Upgrading from Minecraft 26.3
+
+Stop the game or server and copy the entire world, including `vanadium/`,
+`dimensions/` and any `.vanadium-migration/` directory. Keep the backup
+outside the active save folder. Use [matching mods](compatibility.md) and
+open the copy with Vanadium 0.5.8 on 26.4 or 26.4.1. Restore the pre-upgrade
+backup if you need to go back to 26.3.
+
+Existing planets keep their settings, seeds and orbital history. Minecraft
+26.4 changes how it places features, including ores, in newly generated
+chunks. The same seed can therefore produce different decorations from 26.3.
+
+## Cubism → Vanadium, migration v1
 
 Vanadium uses `dev.vanadium` and `vanadium_worlds`. Its supported upgrade
 inputs are Cubism 0.3.x saves on Minecraft 26.3. New files, registry writes,

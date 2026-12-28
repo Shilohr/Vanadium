@@ -62,7 +62,9 @@ public final class StructureVerifier {
 		biomes = MultiNoiseBiomeSource.createFromList(((dev.vanadium.worldgen.CubeClimate.Source) biomes).vanadium$parameters());
 		// The generator is new because it keeps the sea level of the first layout that it sees.
 		this.generator = new NoiseBasedChunkGenerator(biomes, settings);
-		RandomState random = RandomState.create(noises, seed, settings.value());
+		((CubeSettings.Holder) (Object) this.generator).vanadium$setSettings(cube);
+		((CubeSettings.Holder) (Object) this.generator).vanadium$setLayout(this.layout);
+		RandomState random = RandomState.createForGenerator(noises, seed, this.generator, this.heights);
 		SeamRandomState.setUp(random, cube, this.layout, settings.value(), biomes);
 		this.state = ChunkGeneratorStructureState.createForNormal(random, seed, ChunkPos.ZERO, biomes, sets);
 		StructureMargins.register(this.state, this.layout);

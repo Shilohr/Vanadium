@@ -9,7 +9,6 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.MinecartRenderState;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
@@ -176,7 +175,7 @@ public final class CrossingCarts {
 			this.yRot = (float) Math.toDegrees(Math.atan2(way.z, way.x));
 			// Vanilla takes atan(y) * 73, which is close to the true angle up to the 45 degrees of a rail and stops at 57.
 			// Over the curve the way gets upright, and a cart there lay 33 degrees off the face it was on.
-			this.xRot = (float) Math.toDegrees(Math.asin(Mth.clamp(way.y, -1.0, 1.0)));
+			this.xRot = (float) Math.toDegrees(Math.asin(Math.clamp(way.y, -1.0, 1.0)));
 		}
 	}
 

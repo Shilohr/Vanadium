@@ -31,7 +31,7 @@ final class BandButton extends AbstractButton {
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractContents(GuiGraphicsExtractor graphics) {
 		this.extractDefaultSprite(graphics);
 		graphics.fakeItem(BlockPickerScreen.icon(this.block), this.getX() + 2, this.getY() + 2);
 		graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE)

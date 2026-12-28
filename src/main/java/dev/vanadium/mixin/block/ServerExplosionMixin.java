@@ -3,6 +3,7 @@ package dev.vanadium.mixin.block;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.vanadium.seam.SeamInteraction;
 import dev.vanadium.cube.SeamLayout;
 import net.minecraft.server.level.ServerLevel;
@@ -17,11 +18,9 @@ import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * An explosion next to a seam hurts and pushes the entities that show across it. Positions of those entities move
@@ -69,18 +68,9 @@ public abstract class ServerExplosionMixin {
 		return layout == null ? original.call(level, context) : SeamInteraction.clip(level, layout, context);
 	}
 
-	@WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;pushFromExplosion(Lnet/minecraft/world/phys/Vec3;)V"))
-	private void vanadium$pushInEntityRegion(Entity entity, Vec3 knockback, Operation<Void> original) {
-		original.call(entity, this.vanadium$turnInto(entity, knockback));
-	}
-
-	@WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE", target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
-	private Object vanadium$playerKnockbackInPlayerRegion(Map<Object, Object> hitPlayers, Object player, Object knockback, Operation<Object> original) {
-		return original.call(hitPlayers, player, this.vanadium$turnInto((Entity) player, (Vec3) knockback));
-	}
-
-	@Unique
-	private Vec3 vanadium$turnInto(Entity entity, Vec3 direction) {
+	/** Turn the impulse once, before it goes to the controlling player and the server simulation. */
+	@ModifyExpressionValue(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;scale(D)Lnet/minecraft/world/phys/Vec3;"))
+	private Vec3 vanadium$pushInEntityRegion(Vec3 direction, @Local(ordinal = 0) Entity entity) {
 		SeamLayout layout = SeamLayout.of(this.level);
 		return layout == null ? direction : SeamInteraction.turnIntoRegionOf(layout, direction, this.center.x, this.center.z, entity.getX(), entity.getZ());
 	}

@@ -3,7 +3,7 @@ package dev.vanadium.mixin.mob;
 import dev.vanadium.seam.SeamInteraction;
 import dev.vanadium.cube.SeamLayout;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * A mob looks at a point of another face region where the point shows. All look targets pass here: entities, and
  * the position trackers of brain-based mobs.
  */
-@Mixin(LookControl.class)
+@Mixin(StandardLookControl.class)
 public abstract class LookControlMixin {
 	@Shadow @Final protected Mob mob;
 

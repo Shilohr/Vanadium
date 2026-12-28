@@ -34,7 +34,7 @@ final class WeatherGeography {
 				for (int j = 0; j < 3; j++) {
 					x = layout.offsetX(face) + (int) Math.floor(local.x * height + 0.5);
 					z = (int) Math.floor(local.z * height + 0.5);
-					floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
+					floor = generator.getFirstFreeHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
 					sea = layout.seaLevelAt(x, z, generator.getSeaLevel());
 					top = Math.max(floor, sea);
 					height = Math.max(1, top - layout.centerY - 0.5);

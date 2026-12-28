@@ -1,214 +1,58 @@
 package dev.vanadium.client.compat.iris;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import java.nio.FloatBuffer;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
+import io.github.douira.glsl_transformer.ast.node.TranslationUnit;
+import io.github.douira.glsl_transformer.ast.node.declaration.TypeAndInitDeclaration;
+import io.github.douira.glsl_transformer.ast.node.expression.ReferenceExpression;
+import io.github.douira.glsl_transformer.ast.node.type.qualifier.StorageQualifier.StorageType;
+import io.github.douira.glsl_transformer.ast.query.Root;
+import io.github.douira.glsl_transformer.ast.transform.ASTInjectionPoint;
+import io.github.douira.glsl_transformer.ast.transform.ASTParser;
+import net.irisshaders.iris.pipeline.transform.Glsl;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL46C;
 
 /**
- * Shader packs read the world through one frame per frame: the gbuffer and shadow model view matrices and the camera
- * position. A face drawn folded next to the camera face keeps its own up in its storage frame, but in the frame of the
- * camera face its ground faces sideways, and a pack lights it as a wall. While a folded face draws, the program of the
- * pack gets the matrices and camera position of that face, so its ground is up. View space does not change, so the sun,
- * the shadow lookup and the screen position stay the same. Only load this class when Iris is present.
+ * Iris shares a single frame buffer across terrain, shadows and post-processing. Read that frame through the
+ * transform bound for this Sodium draw. The camera face binds identity and subsequent passes keep the original
+ * frame. Iris already derives the normal matrix from Sodium's folded model view.
  */
 public final class IrisFaceUniforms {
-	private static final String[] MATRICES = {"gbufferModelView", "gbufferPreviousModelView", "shadowModelView",
-		"cpPlanetFromScene", "cpMoonFromScene"};
-	private static final String[] INVERSES = {"gbufferModelViewInverse", "shadowModelViewInverse"};
-	private static final String[] POSITIONS = {"cameraPosition", "previousCameraPosition"};
-	private static final String[] DIRECTIONS = {"light_dir", "sun_dir", "moon_dir"};
-
-	/** The motion {@code s_camera = R s_face + t} of the face that draws, or null outside a folded face. */
-	private static int @Nullable [] motion;
-	/** The values of the camera face in each program that a folded face changed this draw, to put back afterwards. */
-	private static final Int2ObjectOpenHashMap<Saved> SAVED = new Int2ObjectOpenHashMap<>();
-	/** The program that Iris set up last, which stays bound until the pipeline changes. */
-	private static int lastProgram = -1;
-
 	private IrisFaceUniforms() {}
 
-	public static void beginFace(int[] faceMotion) {
-		motion = faceMotion;
-		// The backend binds a pipeline, and Iris sets up its program, only when the pipeline changes. Sodium draws the
-		// camera face first, and the translucent pass of every face uses the same pipeline, so no setup runs for the
-		// folded faces after it. The values go straight into the program that is bound and every one set up so far.
-		if (lastProgram > 0 && GL46C.glGetInteger(GL46C.GL_CURRENT_PROGRAM) == lastProgram) {
-			SAVED.computeIfAbsent(lastProgram, Saved::new);
+	public static void transform(ASTParser parser, TranslationUnit tree, Root root) {
+		boolean used = false;
+		for (var declaration : root.nodeIndex.getStream(TypeAndInitDeclaration.class).toList()) {
+			if (!Glsl.hasStorage(declaration.getType().getTypeQualifier(), StorageType.UNIFORM)) continue;
+			for (var member : declaration.getMembers()) {
+				String name = member.getName().getName();
+				String folded = expression(name);
+				if (folded == null) continue;
+				// A pack can also use a uniform's name for a function parameter, e.g. light_dir in Photon.
+				for (var id : root.identifierIndex.getStream(name).toList()) {
+					if (id.getParent() instanceof ReferenceExpression ref && !Glsl.isShadowed(ref, name)) {
+						ref.replaceByAndDelete(parser.parseExpression(root, folded));
+						used = true;
+					}
+				}
+			}
 		}
-		for (Saved saved : SAVED.values()) {
-			saved.apply(faceMotion);
+		if (used) {
+			tree.parseAndInjectNode(parser, ASTInjectionPoint.BEFORE_DECLARATIONS,
+				"layout(std140) uniform VanadiumLightBlend { mat4 vanadium_motion; };");
 		}
 	}
 
-	public static void endFaces() {
-		motion = null;
-		for (Saved saved : SAVED.values()) {
-			saved.restore();
-		}
-		SAVED.clear();
-		lastProgram = -1;
-	}
-
-	/** Iris sets up the program for every draw, so this runs after Iris has written the values of the camera face. */
-	public static void onSetup(int program) {
-		lastProgram = program;
-		int[] m = motion;
-		if (m != null) {
-			SAVED.computeIfAbsent(program, Saved::new).apply(m);
-		}
-	}
-
-	/** A dimension or pack change can delete the last setup program before the first folded draw. */
-	public static void onDelete(int program) {
-		if (lastProgram == program) lastProgram = -1;
-		SAVED.remove(program);
-	}
-
-	private static final class Saved {
-		private final int program;
-		private final int[] matrixAt = new int[MATRICES.length];
-		private final Matrix4f[] matrices = new Matrix4f[MATRICES.length];
-		private final int[] inverseAt = new int[INVERSES.length];
-		private final Matrix4f[] inverses = new Matrix4f[INVERSES.length];
-		private final int normalAt;
-		private final @Nullable Matrix3f normalMatrix;
-		private final int faceTurnAt;
-		private final int[] positionAt = new int[POSITIONS.length];
-		private final float[][] positions = new float[POSITIONS.length][3];
-		private final int[] directionAt = new int[DIRECTIONS.length];
-		private final float[][] directions = new float[DIRECTIONS.length][3];
-		private final FloatBuffer floats = BufferUtils.createFloatBuffer(16);
-
-		Saved(int program) {
-			this.program = program;
-			for (int i = 0; i < MATRICES.length; i++) {
-				this.matrixAt[i] = GL46C.glGetUniformLocation(program, MATRICES[i]);
-				this.matrices[i] = this.readMatrix(this.matrixAt[i]);
-			}
-			for (int i = 0; i < INVERSES.length; i++) {
-				this.inverseAt[i] = GL46C.glGetUniformLocation(program, INVERSES[i]);
-				this.inverses[i] = this.readMatrix(this.inverseAt[i]);
-			}
-			this.normalAt = GL46C.glGetUniformLocation(program, "iris_NormalMat");
-			if (this.normalAt >= 0) {
-				this.floats.clear();
-				GL46C.glGetUniformfv(program, this.normalAt, this.floats);
-				this.normalMatrix = new Matrix3f().set(this.floats);
-			} else {
-				this.normalMatrix = null;
-			}
-			// The patched pack lays out its voxel volumes in the frame of the camera face with it. Iris keeps it at the identity.
-			this.faceTurnAt = GL46C.glGetUniformLocation(program, "vanadium_faceTurn");
-			for (int i = 0; i < POSITIONS.length; i++) {
-				this.positionAt[i] = GL46C.glGetUniformLocation(program, POSITIONS[i]);
-				if (this.positionAt[i] >= 0) {
-					this.floats.clear();
-					GL46C.glGetUniformfv(program, this.positionAt[i], this.floats);
-					this.floats.get(0, this.positions[i]);
-				}
-			}
-			for (int i = 0; i < DIRECTIONS.length; i++) {
-				this.directionAt[i] = GL46C.glGetUniformLocation(program, DIRECTIONS[i]);
-				if (this.directionAt[i] >= 0) GL46C.glGetUniformfv(program, this.directionAt[i], this.directions[i]);
-			}
-		}
-
-		private @Nullable Matrix4f readMatrix(int location) {
-			if (location < 0) {
-				return null;
-			}
-			this.floats.clear();
-			GL46C.glGetUniformfv(this.program, location, this.floats);
-			return new Matrix4f().set(this.floats);
-		}
-
-		void apply(int[] m) {
-			// Columns of the turn are the columns of R, the same turn that folds the face into the camera face.
-			Matrix4f turn = new Matrix4f(m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1);
-			for (int i = 0; i < MATRICES.length; i++) {
-				if (this.matrices[i] != null) {
-					this.writeMatrix(this.matrixAt[i], new Matrix4f(this.matrices[i]).mul(turn));
-				}
-			}
-			for (int i = 0; i < INVERSES.length; i++) {
-				if (this.inverses[i] != null) {
-					this.writeMatrix(this.inverseAt[i], new Matrix4f(turn).transpose().mul(this.inverses[i]));
-				}
-			}
-			if (this.normalMatrix != null) {
-				// The program takes the normal matrix from the camera face, as it does not read the matrix of the draw.
-				this.writeNormal(new Matrix3f(this.normalMatrix).mul(new Matrix3f(turn)));
-			}
-			if (this.faceTurnAt >= 0) {
-				this.writeMatrix3(this.faceTurnAt, new Matrix3f(turn));
-			}
-			for (int i = 0; i < POSITIONS.length; i++) {
-				if (this.positionAt[i] >= 0) {
-					float[] p = this.positions[i];
-					float x = p[0] - m[9], y = p[1] - m[10], z = p[2] - m[11];
-					GL46C.glProgramUniform3f(this.program, this.positionAt[i],
-						m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z);
-				}
-			}
-			for (int i = 0; i < DIRECTIONS.length; i++) {
-				if (this.directionAt[i] < 0) continue;
-				float[] d = this.directions[i];
-				GL46C.glProgramUniform3f(this.program, this.directionAt[i],
-					m[0] * d[0] + m[3] * d[1] + m[6] * d[2],
-					m[1] * d[0] + m[4] * d[1] + m[7] * d[2],
-					m[2] * d[0] + m[5] * d[1] + m[8] * d[2]);
-			}
-		}
-
-		void restore() {
-			if (this.normalMatrix != null) {
-				this.writeNormal(this.normalMatrix);
-			}
-			if (this.faceTurnAt >= 0) {
-				this.writeMatrix3(this.faceTurnAt, new Matrix3f());
-			}
-			for (int i = 0; i < MATRICES.length; i++) {
-				if (this.matrices[i] != null) {
-					this.writeMatrix(this.matrixAt[i], this.matrices[i]);
-				}
-			}
-			for (int i = 0; i < INVERSES.length; i++) {
-				if (this.inverses[i] != null) {
-					this.writeMatrix(this.inverseAt[i], this.inverses[i]);
-				}
-			}
-			for (int i = 0; i < POSITIONS.length; i++) {
-				if (this.positionAt[i] >= 0) {
-					float[] p = this.positions[i];
-					GL46C.glProgramUniform3f(this.program, this.positionAt[i], p[0], p[1], p[2]);
-				}
-			}
-			for (int i = 0; i < DIRECTIONS.length; i++) {
-				if (this.directionAt[i] >= 0) {
-					float[] d = this.directions[i];
-					GL46C.glProgramUniform3f(this.program, this.directionAt[i], d[0], d[1], d[2]);
-				}
-			}
-		}
-
-		private void writeNormal(Matrix3f value) {
-			this.writeMatrix3(this.normalAt, value);
-		}
-
-		private void writeMatrix3(int location, Matrix3f value) {
-			this.floats.clear();
-			value.get(this.floats);
-			GL46C.glProgramUniformMatrix3fv(this.program, location, false, this.floats);
-		}
-
-		private void writeMatrix(int location, Matrix4f value) {
-			this.floats.clear();
-			value.get(this.floats);
-			GL46C.glProgramUniformMatrix4fv(this.program, location, false, this.floats);
-		}
+	/** Storage positions satisfy p_camera = R p_face + t. Scene matrices and directions use only R. */
+	private static @Nullable String expression(String name) {
+		return switch (name) {
+			case "gbufferModelView", "gbufferPreviousModelView", "shadowModelView", "cpPlanetFromScene", "cpMoonFromScene" ->
+				"(" + name + " * mat4(mat3(vanadium_motion)))";
+			case "gbufferModelViewInverse", "shadowModelViewInverse" ->
+				"(transpose(mat4(mat3(vanadium_motion))) * " + name + ")";
+			case "cameraPosition", "previousCameraPosition" ->
+				"(transpose(mat3(vanadium_motion)) * (" + name + " - vanadium_motion[3].xyz))";
+			case "light_dir", "sun_dir", "moon_dir" -> "(transpose(mat3(vanadium_motion)) * " + name + ")";
+			case "vanadium_faceTurn" -> "mat3(vanadium_motion)";
+			default -> null;
+		};
 	}
 }

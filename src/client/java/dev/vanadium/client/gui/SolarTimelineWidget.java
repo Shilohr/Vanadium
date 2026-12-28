@@ -37,7 +37,9 @@ final class SolarTimelineWidget extends AbstractWidget {
 		setMessage(SolarEditorState.text("timeline.narration", SolarEditorState.number(time), SolarEditorState.number(horizon), events.size()));
 	}
 	private int x(double ticks) { return getX() + 5 + (int) Math.round((width - 10) * ticks / Math.max(1, horizon)); }
-	@Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
+	@Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+		int mx = g.mouseX();
+		int my = g.mouseY();
 		var font = Minecraft.getInstance().font; int y = getY() + 13;
 		g.fill(getX() + 5, y, getRight() - 5, y + 4, 0xff26374a);
 		g.fill(getX() + 5, y, x(available), y + 4, 0xff44657b);

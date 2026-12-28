@@ -36,14 +36,14 @@ public abstract class LevelLoadingScreenMixin {
 	@Shadow
 	private LevelLoadingScreen.Reason reason;
 
-	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;extractChunksForRendering(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIILnet/minecraft/server/level/progress/ChunkLoadStatusView;)V"))
+	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;extractChunksForRendering(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIILnet/minecraft/server/level/progress/ChunkLoadStatusView;Z)V"))
 	private void vanadium$drawCube(
-		GuiGraphicsExtractor graphics, int xCenter, int yCenter, int size, int margin, ChunkLoadStatusView statusView, Operation<Void> original
+		GuiGraphicsExtractor graphics, int xCenter, int yCenter, int size, int margin, ChunkLoadStatusView statusView, boolean debug, Operation<Void> original
 	) {
 		CubePregen.Progress progress = this.vanadium$pregen();
 		if (progress == null) {
 			this.vanadium$textShift = 0;
-			original.call(graphics, xCenter, yCenter, size, margin, statusView);
+			original.call(graphics, xCenter, yCenter, size, margin, statusView, debug);
 			return;
 		}
 		int halfHeight = CubeLoadingView.draw(graphics, progress, xCenter, yCenter, graphics.guiHeight() / 2 - 45);

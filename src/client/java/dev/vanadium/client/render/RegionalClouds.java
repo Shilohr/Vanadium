@@ -11,7 +11,7 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import dev.vanadium.space.CelestialSystem;
 import dev.vanadium.space.CelestialSystem.Body;
@@ -19,7 +19,6 @@ import dev.vanadium.weather.WeatherGrid;
 import dev.vanadium.worldgen.PlanetSurface;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -28,15 +27,14 @@ import org.joml.Vector4f;
 
 /** Bounded native/Sodium cloud shells. Coverage is the same as shader packs, with simpler lighting and detail. */
 public final class RegionalClouds {
-	private static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("vanadium_worlds", "pipeline/regional_clouds"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/regional_clouds"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/regional_clouds"))
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-			.withBindGroupLayout(BindGroupLayout.builder().withUniform("vanadium_weatherTex", UniformType.COMBINED_IMAGE_SAMPLER).build())
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build());
+	private static final RenderPipeline PIPELINE = RenderPipeline.builder(CubePipelines.MATRICES_FOG)
+		.withLocation(Identifier.fromNamespaceAndPath("vanadium_worlds", "pipeline/regional_clouds"))
+		.withVertexShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/regional_clouds"))
+		.withFragmentShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/regional_clouds"))
+		.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+		.withBindGroupLayout(BindGroupLayout.builder().withUniform("vanadium_weatherTex", UniformType.COMBINED_IMAGE_SAMPLER).build())
+		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false)
+		.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build();
 	private static final int CELLS = 32, VERTICES = 6 * CELLS * CELLS * 6;
 	private static GpuBuffer mesh;
 	private static CelestialSystem builtFor;
@@ -81,10 +79,10 @@ public final class RegionalClouds {
 		var transform = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy(),
 			new Vector4f(system.radius(body), WeatherView.blend(), sunlight, system.rounding(body)),
 			new Vector3f((float) sun.x, (float) sun.y, (float) sun.z), frame);
-		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
+		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transform);
-		pass.setUniform("vanadium_weatherTex", texture.getTextureView(), texture.getSampler());
+		pass.setUniform("vanadium_weatherTex", texture.textureView(), texture.sampler());
 		pass.setVertexBuffer(0, mesh.slice());
 		// High, then low from the ground; the opposite order from above the layers.
 		Vector3f camera = frame.getTranslation(new Vector3f());

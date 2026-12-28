@@ -33,6 +33,7 @@ public final class FaceLightBlend {
 		if (on) {
 			frame.m00((float) (cameraX - layout.offsetX(face))).m01((float) (cameraY - layout.centerY)).m02((float) cameraZ).m03(WIDTH);
 		}
-		pass.setUniform("VanadiumLightBlend", RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(), new Vector4f(on ? 1.0F : 0.0F, 0.0F, 0.0F, 0.0F), new Vector3f(), frame));
+		// Iris reads the first matrix for both terrain and shadows. Sodium reads the light blend in the second.
+		pass.setUniform("VanadiumLightBlend", RenderSystem.getDynamicUniforms().writeTransform(SeamFaces.drawMotion(), new Vector4f(on ? 1.0F : 0.0F, 0.0F, 0.0F, 0.0F), new Vector3f(), frame));
 	}
 }

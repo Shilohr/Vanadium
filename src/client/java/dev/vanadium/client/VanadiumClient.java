@@ -9,7 +9,6 @@ import dev.vanadium.terrain.TerrainView;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -77,7 +76,6 @@ public class VanadiumClient implements ClientModInitializer {
 			dev.vanadium.client.render.CelestialView.setPlanetWeather(payload.rain(), payload.thunder()));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.RegionalWeatherPayload.TYPE, (payload, context) ->
 			dev.vanadium.client.render.WeatherView.receive(payload));
-		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> dev.vanadium.client.render.PlanetView.clear());
 
 		// The seam chunks of the old level are of another cube, or of none.
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
@@ -102,26 +100,18 @@ public class VanadiumClient implements ClientModInitializer {
 				pos, payload.pistonState(), payload.movedState(), payload.direction(), payload.extending(), payload.source()
 			));
 		});
+	}
 
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-			CubeFlight.reset();
-			SeamClient.layout = null;
-			SeamLayout.setClient(null, null);
-			dev.vanadium.space.CelestialWorld.setClient(null);
-			dev.vanadium.client.render.CelestialView.clear();
-			dev.vanadium.client.render.WeatherView.clear();
-			SeamRenderer.clear();
-		});
-		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
-		// comes before the server can send the layout of a cube world.
-		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
-			SeamClient.layout = null;
-			SeamLayout.setClient(null, null);
-			dev.vanadium.space.CelestialWorld.setClient(null);
-			dev.vanadium.client.render.CelestialView.clear();
-			dev.vanadium.client.render.WeatherView.clear();
-			SeamRenderer.clear();
-			dev.vanadium.client.render.PlanetView.clear();
-		});
+	public static void clearWorld() {
+		CubeFlight.reset();
+		SeamClient.layout = null;
+		SeamLayout.setClient(null, null);
+		dev.vanadium.space.CelestialWorld.setClient(null);
+		CubeSky.clear();
+		if (SeamClient.IRIS) dev.vanadium.client.compat.iris.PhotonFrame.clearWorld();
+		dev.vanadium.client.render.PlanetView.clear();
+		dev.vanadium.client.render.CelestialView.clear();
+		dev.vanadium.client.render.WeatherView.clear();
+		SeamRenderer.clear();
 	}
 }

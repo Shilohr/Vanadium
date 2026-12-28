@@ -43,7 +43,7 @@ public record TerrainMovement(TerrainFrame from, TerrainFrame to) {
 
 	public PositionPath path(Entity entity, PositionPath path) {
 		return path instanceof PositionPath.Stepped stepped
-			? new PositionPath.Stepped(feet(entity, path.endPosition()), stepped.steps().stream().map(s -> step(entity, s)).toList())
+			? new PositionPath.Stepped(feet(entity, path.endPosition()), stepped.steps().stream().map(s -> step(entity, s)).toList(), stepped.startImmediately())
 			: PositionPath.of(feet(entity, path.endPosition()));
 	}
 

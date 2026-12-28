@@ -73,9 +73,9 @@ final class PresetScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		graphics.fill(0, 0, width, height, 0xff101b2b);
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+		super.extractRenderState(graphics);
 		graphics.centeredText(font, title, width / 2, 6, 0xffe4f1fb);
 		graphics.centeredText(font, climate, width / 2, 20, useButton.active ? 0xff8ddad9 : 0xffff958a);
 		graphics.centeredText(font, requirements, width / 2, 32, 0xffb7cde0);
@@ -196,7 +196,7 @@ final class PresetScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+			public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
 				BlockPickerScreen.drawRow(graphics, PresetScreen.this.font, this.getContentX(), this.getContentY(), new ItemStack(this.preset.icon()), this.preset.name());
 			}
 

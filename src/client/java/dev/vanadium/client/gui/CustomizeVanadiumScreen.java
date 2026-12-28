@@ -33,7 +33,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
@@ -424,7 +423,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	private <T extends AbstractWidget> T setting(T widget, int index, Component label) {
 		if (index < fieldOffset || index >= fieldOffset + fieldRows) return widget;
 		widget.setRectangle(panelWidth - 8, 18, panelX + 4, fieldTop + (index - fieldOffset) * ROW + 11);
-		widget.visible = true;
+		widget.setVisible(true);
 		addRenderableWidget(widget);
 		captions.put(widget, label);
 		return widget;
@@ -870,7 +869,7 @@ public class CustomizeVanadiumScreen extends SolarSystemScreen {
 	private void step(int direction) {
 		clearNotice();
 		loadTypedSeed();
-		this.historyAt = Mth.clamp(this.historyAt + direction, 0, this.history.size() - 1);
+		this.historyAt = Math.clamp(this.historyAt + direction, 0, this.history.size() - 1);
 		this.task.incrementAndGet();
 		this.searching = false;
 		this.searchOutcome = null;

@@ -2,7 +2,7 @@ package dev.vanadium.client.render;
 
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -20,8 +20,6 @@ import java.util.*;
 import java.util.concurrent.*;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.phys.Vec3;
@@ -31,14 +29,13 @@ import org.slf4j.LoggerFactory;
 
 /** Screen-space adaptive orbital surface. A single worker prepares both the mesh and the shader atlas atomically. */
 public final class PlanetView {
-	static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("vanadium_worlds", "pipeline/planet"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/planet"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/planet"))
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build());
+	static final RenderPipeline PIPELINE = RenderPipeline.builder(CubePipelines.MATRICES_FOG)
+		.withLocation(Identifier.fromNamespaceAndPath("vanadium_worlds", "pipeline/planet"))
+		.withVertexShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/planet"))
+		.withFragmentShader(Identifier.fromNamespaceAndPath("vanadium_worlds", "core/planet"))
+		.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+		.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build();
 	public static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("vanadium_worlds", "dynamic/planet");
 	public static final Identifier COLOR_TEXTURE = Identifier.fromNamespaceAndPath("vanadium_worlds", "dynamic/planet_color");
 	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
@@ -47,7 +44,7 @@ public final class PlanetView {
 		return thread;
 	});
 	private static final Map<String, Surface> surfaces = new HashMap<>();
-	private static @Nullable DynamicTexture texture, colorTexture;
+	private static @Nullable CanvasTexture texture, colorTexture;
 	private static PlanetSurfaceMesh.Built atlas;
 	private static String atlasBody;
 	private static int revision;
@@ -105,8 +102,8 @@ public final class PlanetView {
 	public static void clear() {
 		for (var view : surfaces.values()) view.close();
 		surfaces.clear(); atlas = null; atlasBody = null; revision++;
-		if (texture != null) Minecraft.getInstance().getTextureManager().release(TEXTURE);
-		if (colorTexture != null) Minecraft.getInstance().getTextureManager().release(COLOR_TEXTURE);
+		if (texture != null) texture.close();
+		if (colorTexture != null) colorTexture.close();
 		texture = colorTexture = null;
 	}
 	// CubeSky.extract prepares uploads before any render pass is open.
@@ -226,17 +223,15 @@ public final class PlanetView {
 	}
 	private static void uploadAtlas(PlanetSurfaceMesh.Built result) {
 		if (texture == null) {
-			texture = new DynamicTexture(() -> "Orbital surface geometry", PlanetSurface.ATLAS_WIDTH, PlanetSurface.ATLAS_HEIGHT, false);
-			colorTexture = new DynamicTexture(() -> "Orbital surface colors", PlanetSurface.ATLAS_WIDTH, PlanetSurface.ATLAS_ROWS, false);
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
-			Minecraft.getInstance().getTextureManager().register(COLOR_TEXTURE, colorTexture);
+			texture = new CanvasTexture("Orbital surface geometry", PlanetSurface.ATLAS_WIDTH, PlanetSurface.ATLAS_HEIGHT, TEXTURE);
+			colorTexture = new CanvasTexture("Orbital surface colors", PlanetSurface.ATLAS_WIDTH, PlanetSurface.ATLAS_ROWS, COLOR_TEXTURE);
 		}
 		copyAtlas(texture, result.heights());
 		copyAtlas(colorTexture, result.colors());
 		texture.upload(); colorTexture.upload();
 	}
 
-	private static void copyAtlas(DynamicTexture target, int[] argb) {
+	private static void copyAtlas(CanvasTexture target, int[] argb) {
 		// Both atlas images are tightly packed RGBA. Match NativeImage.setPixel's channel order.
 		var pixels = target.getPixels().getPixelBytes().order(ByteOrder.nativeOrder()).asIntBuffer();
 		for (int i = 0; i < argb.length; i++) pixels.put(i, ARGB.toABGR(argb[i]));

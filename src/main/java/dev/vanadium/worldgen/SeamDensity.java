@@ -238,8 +238,8 @@ public final class SeamDensity {
 				this.input.sampleVolume(context, cubeBuffer, cubeVolume);
 				int[] index = new int[3];
 				int[] cubeIndex = new int[3];
-				for (index[2] = 0; index[2] < size[2]; index[2]++) {
-					for (index[0] = 0; index[0] < size[0]; index[0]++) {
+				for (index[0] = 0; index[0] < size[0]; index[0]++) {
+					for (index[2] = 0; index[2] < size[2]; index[2]++) {
 						for (index[1] = 0; index[1] < size[1]; index[1]++) {
 							for (int a = 0; a < 3; a++) {
 								cubeIndex[axisOf[a]] = signOf[a] > 0 ? index[a] : size[a] - 1 - index[a];

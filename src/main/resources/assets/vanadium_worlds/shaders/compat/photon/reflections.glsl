@@ -14,18 +14,20 @@ vec3 cpReflectionBackground(vec3 o, vec3 d, float stop) {
     }
     vec3 p = o + d * stop;
     for (int i = 0; i < cpExtraCount; ++i) {
-        vec3 ep = (cpExtraPose[i] * vec4(p, 1)).xyz;
-        float core = cpExtraShape[i].x - cpExtraShape[i].y;
-        if (cpSdf(ep, core, cpExtraShape[i].y) < 0.1) {
-            vec3 normal = normalize(ep - clamp(ep, -core, core));
-            vec3 sun = mat3(cpExtraPose[i]) * cpSunPlanet;
+        mat4 pose = cpExtraPose(i);
+        vec2 shape = cpExtraShape(i);
+        vec3 ep = (pose * vec4(p, 1)).xyz;
+        float core = shape.x - shape.y;
+        if (cpSdf(ep, core, shape.y) < 0.1) {
+            vec3 normal = cdSurfaceNormal(ep, core);
+            vec3 sun = mat3(pose) * cpSunPlanet;
             float day = smoothstep(-0.02, 0.15, dot(normal, sun));
-            return pow(cpExtraColor[i], vec3(2.2)) * rec709_to_working_color * mix(vec3(0.012, 0.015, 0.022), vec3(1), day);
+            return pow(cpExtraColor(i), vec3(2.2)) * rec709_to_working_color * mix(vec3(0.012, 0.015, 0.022), vec3(1), day);
         }
     }
     vec3 lunar = (cpMoonFromPlanet * vec4(p, 1)).xyz;
     bool moon = cpSdf(lunar, cpMoonShape.x - cpMoonShape.y, cpMoonShape.y) < min(12.0, cpMoonShape.x * 0.06) + 1.0;
-    vec3 normal = moon ? normalize(lunar - clamp(lunar, -cpMoonShape.x + cpMoonShape.y, cpMoonShape.x - cpMoonShape.y)) : cpNormal(p);
+    vec3 normal = moon ? cdSurfaceNormal(lunar, cpMoonShape.x - cpMoonShape.y) : cpNormal(p);
     vec3 reliefNormal = moon ? normal : csNormal(p);
     vec3 sun = moon ? mat3(cpMoonFromPlanet) * cpSunPlanet : cpSunPlanet;
     vec3 albedo = moon ? cpMoonAlbedo * (clamp(155.0 + cpLunarHeight(lunar) * 4.0, 100.0, 190.0) / 155.0)

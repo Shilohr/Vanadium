@@ -6,7 +6,7 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -48,15 +48,15 @@ final class IconToggle extends AbstractButton {
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractContents(GuiGraphicsExtractor graphics) {
 		int x = this.getX();
 		int y = this.getY();
-		boolean hover = isHoveredOrFocused();
+		boolean hover = isHighlighted();
 		graphics.fill(x, y, getRight(), getBottom(), hover ? 0xff274058 : 0xff18283b);
 		if (on) graphics.fill(x, getBottom() - 1, getRight(), getBottom(), 0xff75ddda);
 		if (hover) graphics.outline(x, y, width, height, 0xffbbe5f4);
 		int tint = this.on ? 0xFFFFFFFF : hover ? 0xFFDDDDDD : 0xFFAAAAAA;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
+		graphics.blit(GuiPipeline.TEXTURED, this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
 		if (width > SIZE) graphics.text(Minecraft.getInstance().font, getMessage(), x + SIZE + 2, y + 6,
 			on ? 0xffc5fffa : 0xffc0d4e5, false);
 	}

@@ -12,32 +12,28 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.vanadium.VanadiumMod;
 import dev.vanadium.core.CoreCavern;
+import dev.vanadium.worldgen.SeamAquifer;
 import dev.vanadium.space.simulation.BodyDefinition;
 import dev.vanadium.worldgen.CubeSettings;
 import dev.vanadium.worldgen.FlatLayers;
 import dev.vanadium.worldgen.structure.SeamFold;
-import dev.vanadium.cube.CubePlanetMath;
 import dev.vanadium.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.SpawnTargetPoint;
-import net.minecraft.world.level.levelgen.synth.SimplexNoise;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySamplerSet;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -49,7 +45,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.server.level.WorldGenRegion;
-import org.apache.commons.lang3.mutable.MutableObject;
 import org.jspecify.annotations.Nullable;
 
 import java.util.EnumSet;
@@ -57,14 +52,11 @@ import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -74,6 +66,10 @@ import java.util.function.Supplier;
  */
 @Mixin(NoiseBasedChunkGenerator.class)
 public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Holder, dev.vanadium.space.simulation.SystemDefinition.Holder {
+	private static final String TERRAIN = "buildTerrain(Lnet/minecraft/world/level/chunk/ChunkAccess;"
+		+ "Lnet/minecraft/world/level/levelgen/blending/Blender;Lnet/minecraft/world/level/levelgen/RandomState;"
+		+ "Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/server/level/WorldGenRegion;Ljava/util/Set;)Ljava/util/concurrent/CompletableFuture;";
+
 	@Shadow
 	@Final
 	@Mutable
@@ -105,16 +101,6 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	/** The noise column of the overworld cube, lowered under a deep core, or null to compute it again. */
 	@Unique
 	private volatile @Nullable NoiseSettings vanadium$column;
-
-	@Unique
-	private static final int SEA_BARRIER_RANGE = 24;
-
-	@Unique
-	private static final int SEA_SURFACE_DEPTH = 8;
-
-	/** The width of an aquifer cell along the face. */
-	@Unique
-	private static final int AQUIFER_CELL_WIDTH = 16;
 
 	/**
 	 * The vanilla codec, with the cube settings as an optional field. The chunk generator registry takes the codec
@@ -159,7 +145,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	 * dimension type of its layers sets. The cube keeps its noise settings, by which the mod finds the cube.
 	 */
 	@ModifyExpressionValue(
-		method = {"iterateNoiseColumn", "buildTerrain", "getGenDepth", "getMinY"},
+		method = {"getBaseColumn", TERRAIN, "getGenDepth", "getMinY"},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;noiseSettings()Lnet/minecraft/world/level/levelgen/NoiseSettings;")
 	)
 	private NoiseSettings vanadium$deepColumn(NoiseSettings original) {
@@ -177,7 +163,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 
 	/** A chunk fills its terrain from its {@link SeamLayout#generationFloor}. The noise under it was wasted work. */
 	@ModifyExpressionValue(
-		method = "buildTerrain",
+		method = TERRAIN,
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseSettings;clampToHeightAccessor(Lnet/minecraft/world/level/LevelHeightAccessor;)Lnet/minecraft/world/level/levelgen/NoiseSettings;")
 	)
 	private NoiseSettings vanadium$fromWedgeFloor(NoiseSettings column, @Local(argsOnly = true) ChunkAccess chunk) {
@@ -187,25 +173,6 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			return column;
 		}
 		return new NoiseSettings(minY, Math.max(0, column.minY() + column.height() - minY));
-	}
-
-	/**
-	 * Caves are carved with the aquifer of the terrain step, which holds only the part of the column that
-	 * {@link #vanadium$fromWedgeFloor} fills. A cave under it would read past the aquifer, and that part is cleared anyway.
-	 */
-	@WrapOperation(
-		method = "applyCarvingMask",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/CarvingMask;visit(Lnet/minecraft/world/level/chunk/CarvingMask$Visitor;)V")
-	)
-	private void vanadium$noCaveUnderColumn(
-		CarvingMask mask, CarvingMask.Visitor visitor, Operation<Void> original, @Local(argsOnly = true) NoiseChunk noiseChunk
-	) {
-		int minY = noiseChunk.volume().minBlockY();
-		original.call(mask, (CarvingMask.Visitor) (x, z, bottomY, topY) -> {
-			if (topY >= minY) {
-				visitor.visitColumn(x, z, Math.max(bottomY, minY), topY);
-			}
-		});
 	}
 
 	@Override
@@ -245,151 +212,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			}
 			int seaLevel = generator.generatorSettings().value().seaLevel();
 			BlockState fluid = generator.generatorSettings().value().defaultFluid();
-			return (x, y, z) -> {
-				Aquifer.FluidStatus status = picker.computeFluid(x, y, z);
-				if (status.fluidType().is(Blocks.LAVA)) {
-					if (layout.nether) {
-						return status;
-					}
-					if (vanadium$inLavaSea(layout, x, y, z)) {
-						return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1, status.fluidType());
-					}
-				}
-				return new Aquifer.FluidStatus(layout.seaLevelAt(x, z, seaLevel), fluid);
-			};
+			return new SeamAquifer.Sea(layout, seaLevel, fluid, picker);
 		});
-	}
-
-	/** The edge of the lava sea wanders this far in and out along the face. */
-	@Unique
-	private static final float LAVA_SHORE_WOBBLE = 12.0F;
-
-	/** Blocks along the face per turn of the shore wobble. */
-	@Unique
-	private static final float LAVA_SHORE_WAVELENGTH = 96.0F;
-
-	/** The bank under the lava climbs from the floor to over the lava over this many blocks. */
-	@Unique
-	private static final float LAVA_SHORE_RAMP_IN = 16.0F;
-
-	/** Past the shore, the bank goes down to the floor again over this many blocks, short of the edge of the cube. */
-	@Unique
-	private static final float LAVA_SHORE_RAMP_OUT = 20.0F;
-
-	@Unique
-	private static final SimplexNoise LAVA_SHORE_NOISE = new SimplexNoise(RandomSource.create(0x1A7A5EAL));
-
-	/**
-	 * True for the cube position of a storage position that lies over the face of the bedrock cube up to
-	 * {@link CoreCavern#LAVA_SEA_HEIGHT}, inside the shore, see {@link #vanadium$pastShore}.
-	 */
-	@Unique
-	private static boolean vanadium$inLavaSea(SeamLayout layout, int x, int y, int z) {
-		int[] cube = new int[3];
-		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
-		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
-		return vanadium$top(cube, layout.centerY) - half <= CoreCavern.LAVA_SEA_HEIGHT && vanadium$pastShore(cube, layout.centerY, half) <= 0.0F;
-	}
-
-	/** The distance of a cube position from the center along its largest axis. */
-	@Unique
-	private static int vanadium$top(int[] cube, int centerY) {
-		return Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - centerY), Math.abs(cube[2])));
-	}
-
-	/**
-	 * How far a cube position lies past the shore of the lava sea, toward the nearest edge of the face of the bedrock
-	 * cube. The nearest edge is across the larger of the two cube axes that are not the face axis. The shore lies about
-	 * {@link CoreCavern#LAVA_SEA_EDGE_MARGIN} in from the edges and wanders, so that it does not run as a straight line across an
-	 * open cave of a large cube. The wobble reads the position on the bedrock cube, so two faces that see one position
-	 * agree, and the height above the floor does not tilt the shore.
-	 */
-	@Unique
-	private static float vanadium$pastShore(int[] cube, int centerY, int half) {
-		int a = Math.abs(cube[0]);
-		int b = Math.abs(cube[1] - centerY);
-		int c = Math.abs(cube[2]);
-		int top = Math.max(a, Math.max(b, c));
-		int across = a + b + c - top - Math.min(a, Math.min(b, c));
-		double k = (double) half / Math.max(1, top) / LAVA_SHORE_WAVELENGTH;
-		float wobble = LAVA_SHORE_NOISE.get(cube[0] * k, (cube[1] - centerY) * k, cube[2] * k) * LAVA_SHORE_WOBBLE;
-		return across - (half - CoreCavern.LAVA_SEA_EDGE_MARGIN) + wobble;
-	}
-
-	/**
-	 * The lava sea is decided once per aquifer cell, so it stopped on the cell lines near its edge, as straight walls of
-	 * lava with no bank in front of them. A bank of stone now rises under the lava to over its surface at the shore and
-	 * goes down again behind it, where open caves reach the floor of the core. Lava of a cell that reaches past the
-	 * shore turns to air. Returns null for the bank, air for cut lava, or the state of the aquifer.
-	 */
-	@Unique
-	private static @Nullable BlockState vanadium$lavaShore(SeamLayout layout, int x, int y, int z, @Nullable BlockState state) {
-		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
-		// The face axis of the storage frame is Y, so a block higher than this lies over the band in every frame.
-		if (y - layout.centerY > half + CoreCavern.LAVA_SEA_HEIGHT + 1 || half <= CoreCavern.LAVA_SEA_EDGE_MARGIN) {
-			return state;
-		}
-		int[] cube = new int[3];
-		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
-		int height = vanadium$top(cube, layout.centerY) - half;
-		if (height < 1 || height > CoreCavern.LAVA_SEA_HEIGHT + 1) {
-			return state;
-		}
-		float past = vanadium$pastShore(cube, layout.centerY, half);
-		float crest = CoreCavern.LAVA_SEA_HEIGHT + 1;
-		float bank = past <= 0.0F ? crest * (1.0F + past / LAVA_SHORE_RAMP_IN) : crest * (1.0F - past / LAVA_SHORE_RAMP_OUT);
-		if (height <= bank) {
-			return null;
-		}
-		return past > 0.0F && state != null && state.is(Blocks.LAVA) ? Blocks.AIR.defaultBlockState() : state;
-	}
-
-	/**
-	 * Where the sea bends over a rounded edge, its level drops from column to column, but the aquifer takes the level
-	 * once per aquifer cell. The sea was then flat over each cell, with cliffs of water and pockets of air between
-	 * cells, and the ice of a cold sea showed them as broken shelves. It also built a stone barrier between the water
-	 * of one cell and the air of the next, which stood as a ridge in the open sea. In the rounded band, the open space
-	 * near the sea surface takes the sea of its own column. A barrier near the sea also turns to sea up to one aquifer
-	 * cell in from the band: a cell centered past the edge has no sea, and with a small rounding its barrier stood on
-	 * the face, short of the band, as strips of land along the diagonal.
-	 */
-	@WrapOperation(
-		method = "doFill",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/Aquifer;computeSubstance(IIID)Lnet/minecraft/world/level/block/state/BlockState;")
-	)
-	private @Nullable BlockState vanadium$seaInsteadOfBarrier(Aquifer aquifer, int x, int y, int z, double density, Operation<BlockState> original) {
-		BlockState state = original.call(aquifer, x, y, z, density);
-		if (density > 0.0) {
-			return state;
-		}
-		NoiseBasedChunkGenerator generator = (NoiseBasedChunkGenerator) (Object) this;
-		SeamLayout layout = SeamLayout.of(generator);
-		if (layout == null) {
-			return state;
-		}
-		if (!layout.nether) {
-			BlockState shore = vanadium$lavaShore(layout, x, y, z, state);
-			if (shore != state) {
-				return shore;
-			}
-		}
-		if (state != null && state.is(Blocks.LAVA)) {
-			return state;
-		}
-		if (state == null) {
-			if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
-				return state;
-			}
-			Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
-			return Math.abs(y - sea.fluidLevel()) <= SEA_BARRIER_RANGE ? sea.at(y) : state;
-		}
-		// The aquifer cell at the edge reaches one cell in from the band, and its low level left air under the sea there.
-		if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
-			return state;
-		}
-		Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
-		// Above the flat sea level and deeper than the surface layer, the aquifer keeps its own water and dry caves.
-		return y >= sea.fluidLevel() - SEA_SURFACE_DEPTH && y < generator.generatorSettings().value().seaLevel() ? sea.at(y) : state;
 	}
 
 	/**
@@ -428,51 +252,31 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * Structures take their height from this column of the terrain density, before the space outside the wedge is
-	 * cleared. Past an edge that space holds the next face, which stands as a wall up to the top of the cube, and a
-	 * village placed on it floats in the sky of that face. The column reads air there, as the generated chunk does.
-	 */
-	@WrapOperation(
-		method = "iterateNoiseColumn",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/Aquifer;computeSubstance(IIID)Lnet/minecraft/world/level/block/state/BlockState;")
-	)
-	private @Nullable BlockState vanadium$airOutsideWedge(Aquifer aquifer, int x, int y, int z, double density, Operation<BlockState> original) {
-		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && !layout.insideWedge(x, y, z)) {
-			return Blocks.AIR.defaultBlockState();
-		}
-		return original.call(aquifer, x, y, z, density);
-	}
-
-	/**
 	 * A structure is laid out on the flat plane of its face, and the plane past an edge is folded onto the neighbor
 	 * face (see {@link SeamFold}). The ground of that part is the ground of the neighbor face at the folded column.
 	 */
-	@WrapMethod(method = "iterateNoiseColumn")
-	private OptionalInt vanadium$foldedColumn(
-		LevelHeightAccessor heights, RandomState randomState, int x, int z, @Nullable MutableObject<NoiseColumn> column,
-		@Nullable Predicate<BlockState> tester, Operation<OptionalInt> original
-	) {
+	@WrapMethod(method = "getBaseColumn")
+	private NoiseColumn vanadium$foldedColumn(int x, int z, LevelHeightAccessor heights, RandomState randomState, Operation<NoiseColumn> original) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null) {
-			SeamFold.Fold fold = layout.foldOfColumn(x, z);
-			if (fold != null) {
-				return original.call(heights, randomState, fold.x(x, z), fold.z(x, z), column, tester);
-			}
-		}
-		return original.call(heights, randomState, x, z, column, tester);
+		SeamFold.Fold fold = layout == null ? null : layout.foldOfColumn(x, z);
+		return fold == null ? original.call(x, z, heights, randomState)
+			: original.call(fold.x(x, z), fold.z(x, z), heights, randomState);
 	}
 
 	/** Space and the chunks past every face region have no terrain, see {@code SpaceChunksMixin}. */
-	@Inject(method = "buildTerrain", at = @At("HEAD"), cancellable = true)
+	@Inject(method = TERRAIN, at = @At("HEAD"), cancellable = true)
 	private void vanadium$noTerrainInEmptyChunks(
-		ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager, BiomeManager biomeManager,
+		ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager,
 		@Nullable WorldGenRegion carverRegion, Set<Holder<Biome>> possibleBiomes, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.emptyChunk(chunk.getPos())) {
-			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+		if (layout == null) return;
+		if (!layout.emptyChunk(chunk.getPos())) {
+			FlatLayers flat = layout.flat();
+			if (flat == null) return;
+			fillFlat(chunk, layout, flat);
 		}
+		cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 	}
 
 	@Inject(method = "spawnOriginalMobs", at = @At("HEAD"), cancellable = true)
@@ -483,49 +287,40 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 	}
 
-	@ModifyReturnValue(method = "buildTerrain", at = @At("RETURN"))
+	@ModifyReturnValue(method = TERRAIN, at = @At("RETURN"))
 	private CompletableFuture<ChunkAccess> vanadium$clearOutsideWedge(CompletableFuture<ChunkAccess> future) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
 		if (layout == null) {
 			return future;
 		}
 		return future.thenApply(chunk -> {
-			if (layout.flat() != null) {
-				fillFlat(chunk, layout, layout.flat());
-			}
 			clearOutsideWedge(chunk, layout);
 			return chunk;
 		});
 	}
 
-	/** A flat cube skips the surface rules and the caves: {@link #fillFlat} sets every block. */
-	@Inject(method = {"buildSurface", "generateCarvers"}, at = @At("HEAD"), cancellable = true)
-	private void vanadium$flatSkips(CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.flat() != null) {
-			ci.cancel();
-		}
-	}
-
-	/** Sets every block of a flat cube by its depth, which also removes the water that the aquifer put above the ground. */
+	/** Flat worlds skip noise and carving. Clip each column before computing depth and prime the heightmaps once. */
 	private static void fillFlat(ChunkAccess chunk, SeamLayout layout, FlatLayers flat) {
 		int minX = chunk.getPos().getMinBlockX();
 		int minZ = chunk.getPos().getMinBlockZ();
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
-				if (!layout.inRegion(minX + x, minZ + z)) {
-					continue;
-				}
-				for (int y = chunk.getMinY(); y < chunk.getMaxY(); y++) {
-					BlockState state = flat.at(layout.depthAt(minX + x, y, minZ + z), layout.deepslateDepth, layout.coreDepth - CoreCavern.BEDROCK_TOP);
+				int bottom = wedgeBottom(chunk, layout, minX + x, minZ + z);
+				for (int y = chunk.getMinY(); y <= chunk.getMaxY(); y++) {
 					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
+					BlockState state = y < bottom ? Blocks.AIR.defaultBlockState()
+						: flat.at(layout.depthAt(minX + x, y, minZ + z), layout.deepslateDepth, layout.coreDepth - CoreCavern.BEDROCK_TOP);
 					if (section.getBlockState(x, y & 15, z) != state) {
 						section.setBlockState(x, y & 15, z, state, false);
 					}
 				}
 			}
 		}
-		EnumSet<Heightmap.Types> types = EnumSet.noneOf(Heightmap.Types.class);
+		rebuildHeightmaps(chunk);
+	}
+
+	private static void rebuildHeightmaps(ChunkAccess chunk) {
+		EnumSet<Heightmap.Types> types = EnumSet.of(Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG);
 		for (var entry : chunk.getHeightmaps()) {
 			types.add(entry.getKey());
 			chunk.setHeightmap(entry.getKey(), new long[entry.getValue().getRawData().length]);
@@ -575,12 +370,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			}
 		}
 		if (changed) {
-			EnumSet<Heightmap.Types> types = EnumSet.noneOf(Heightmap.Types.class);
-			for (var entry : chunk.getHeightmaps()) {
-				types.add(entry.getKey());
-				chunk.setHeightmap(entry.getKey(), new long[entry.getValue().getRawData().length]);
-			}
-			Heightmap.primeHeightmaps(chunk, types);
+			rebuildHeightmaps(chunk);
 		}
 	}
 }

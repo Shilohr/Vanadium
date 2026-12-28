@@ -210,13 +210,13 @@ final class FlightCamera {
 		wideWeightO = wideWeight;
 		lockWeightO = lockWeight;
 		// The free view hides the reduced-tilt blend. Settle it there instead of carrying a delayed tilt on return.
-		wideWeight = free ? (wide ? 1.0F : 0.0F) : Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
-		lockWeight = Mth.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		wideWeight = free ? (wide ? 1.0F : 0.0F) : Math.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		lockWeight = Math.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		if (held) {
 			lastLocked.set(lockedFrame(layout, player));
 			hasLastLocked = true;
 		}
-		weight = Mth.clamp(weight + (flies ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		weight = Math.clamp(weight + (flies ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 	}
 
 	void finishTick(LocalPlayer player, SeamLayout layout, int face, boolean wide, boolean held, boolean flies) {
@@ -365,7 +365,7 @@ final class FlightCamera {
 		Vector3f carriedUp = new Quaternionf().rotationTo(before, after).transform(new Vector3f(screenUpO));
 		float roll = (float) Math.atan2(new Vector3f(carriedUp).cross(screenUp).dot(after), carriedUp.dot(screenUp));
 		float limit = (freeReturnTicks > 0 ? 9.0F : 2.5F) * Mth.DEG_TO_RAD;
-		new Quaternionf().rotationAxis(Mth.clamp(roll, -limit, limit), after).transform(carriedUp, screenUp);
+		new Quaternionf().rotationAxis(Math.clamp(roll, -limit, limit), after).transform(carriedUp, screenUp);
 		screenUp.fma(-screenUp.dot(after), after).normalize();
 	}
 
@@ -402,7 +402,7 @@ final class FlightCamera {
 		float change = incline(up, normal, forward) - incline(last, normal, forward);
 		change = (float) Math.atan2(Math.sin(change), Math.cos(change));
 		float facePitch = (float) Math.atan2(-look.dot(normal), screenUp.dot(normal));
-		change = Mth.clamp(facePitch + change, -MAX_PITCH * Mth.DEG_TO_RAD, MAX_PITCH * Mth.DEG_TO_RAD) - facePitch;
+		change = Math.clamp(facePitch + change, -MAX_PITCH * Mth.DEG_TO_RAD, MAX_PITCH * Mth.DEG_TO_RAD) - facePitch;
 		Quaternionf carry = new Quaternionf().rotationAxis(change, new Vector3f(normal).cross(forward).normalize());
 		Vector3f carried = carry.transform(look(yRot, xRot));
 		player.setYRot(yaw(carried, yRot));

@@ -1,7 +1,6 @@
 package dev.vanadium.client.gui;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.vanadium.space.CelestialSystem;
 import dev.vanadium.space.simulation.BodyDefinition;
 import dev.vanadium.space.simulation.OrbitalBody;
@@ -15,7 +14,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -127,7 +126,7 @@ final class SolarOverviewWidget extends AbstractWidget {
 		return new Quaterniond().setFromNormalized(new Matrix3d(u.x, v.x, n.x, u.y, v.y, n.y, u.z, v.z, n.z));
 	}
 
-	@Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float partial) {
+	@Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
 		graphics.fill(getX(), getY(), getRight(), getBottom(), 0xff080e1b);
 		if (simulation == null) return;
 		OrbitalBody focus = simulation.body(selected);
@@ -619,7 +618,7 @@ final class SolarOverviewWidget extends AbstractWidget {
 
 	private record Geometry(Matrix3x2fc pose, float[] points, int[] colors, @Nullable ScreenRectangle scissorArea,
 			@Nullable ScreenRectangle bounds) implements GuiElementRenderState {
-		@Override public RenderPipeline pipeline() { return RenderPipelines.GUI; }
+		@Override public GuiPipeline pipeline() { return GuiPipeline.DEFAULT; }
 		@Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
 		@Override public void buildVertices(VertexConsumer vertices) {
 			for (int q = 0; q < colors.length; q++) {

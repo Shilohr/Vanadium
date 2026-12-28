@@ -36,7 +36,7 @@ public final class CubeShade {
 		// Turns a normal into a frame whose up is the surface, the shortest way from the face frame.
 		Quaternionf toSurface = new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, up.x, up.y, up.z).conjugate();
 		// The tilt is 45 degrees on the diagonal of an edge and more toward a corner.
-		float tilt = Mth.clamp((float) Math.acos(Mth.clamp(up.y, -1.0F, 1.0F)) / Mth.HALF_PI * 2.0F, 0.0F, 1.0F);
+		float tilt = Math.clamp((float) Math.acos(Math.clamp(up.y, -1.0F, 1.0F)) / Mth.HALF_PI * 2.0F, 0.0F, 1.0F);
 		float side = (lighting.east() + lighting.north()) / 2.0F;
 		float sideX = Mth.lerp(tilt, lighting.east(), side);
 		float sideZ = Mth.lerp(tilt, lighting.north(), side);

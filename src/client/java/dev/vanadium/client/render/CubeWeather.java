@@ -107,9 +107,9 @@ public final class CubeWeather {
 		double inner = layout.radius - layout.edgeRounding();
 		double localX = x - layout.offsetX(face);
 		double localY = y - layout.centerY;
-		double qx = localX - Mth.clamp(localX, -inner, inner);
-		double qy = localY - Mth.clamp(localY, -inner, inner);
-		double qz = z - Mth.clamp(z, -inner, inner);
+		double qx = localX - Math.clamp(localX, -inner, inner);
+		double qy = localY - Math.clamp(localY, -inner, inner);
+		double qz = z - Math.clamp(z, -inner, inner);
 		return qy > 0.0 ? new double[] {qx / qy, qz / qy} : new double[] {0.0, 0.0};
 	}
 

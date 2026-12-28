@@ -109,7 +109,7 @@ public final class CubeGravity {
 			return 0.0;
 		}
 		double level = Math.max(Math.abs(cx), Math.max(Math.abs(cy), Math.abs(cz)));
-		double t = Mth.clamp((level - this.layout.stratosphereTop()) / SPACE_BLEND_HEIGHT, 0.0, 1.0);
+		double t = Math.clamp((level - this.layout.stratosphereTop()) / SPACE_BLEND_HEIGHT, 0.0, 1.0);
 		return t * t * (3.0 - 2.0 * t);
 	}
 
@@ -117,7 +117,7 @@ public final class CubeGravity {
 	public double airDensity(double cx, double cy, double cz) {
 		if (!this.layout.atmosphere) return 0.0;
 		double distance = Math.sqrt(cx * cx + cy * cy + cz * cz);
-		double t = this.layout.hasSpace() ? Mth.clamp((distance - this.exosphereRadius()) / EXOSPHERE_FADE, 0.0, 1.0) : 0.0;
+		double t = this.layout.hasSpace() ? Math.clamp((distance - this.exosphereRadius()) / EXOSPHERE_FADE, 0.0, 1.0) : 0.0;
 		return 1.0 - t * t * (3.0 - 2.0 * t);
 	}
 

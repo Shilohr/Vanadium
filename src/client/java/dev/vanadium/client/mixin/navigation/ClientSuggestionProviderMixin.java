@@ -7,8 +7,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
-import net.minecraft.commands.SharedSuggestionProvider.TextCoordinates;
+import net.minecraft.client.multiplayer.ClientSuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionContext.TextCoordinates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -19,9 +19,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Tab completion of coordinates fills in the block that is looked at in cube coordinates, which is what the commands take. */
-@Mixin(ClientSuggestionProvider.class)
+@Mixin(ClientSuggestionContext.class)
 public abstract class ClientSuggestionProviderMixin {
-	@Inject(method = "getRelevantCoordinates", at = @At("RETURN"), cancellable = true)
+	@Inject(method = "relevantCoordinates", at = @At("RETURN"), cancellable = true)
 	private void vanadium$cubeBlock(CallbackInfoReturnable<Collection<TextCoordinates>> cir) {
 		SeamLayout layout = SeamClient.layout;
 		HitResult hit = Minecraft.getInstance().hitResult;
@@ -39,7 +39,7 @@ public abstract class ClientSuggestionProviderMixin {
 			Integer.toString(cube[0]), Integer.toString(cube[1] - layout.centerY), Integer.toString(cube[2]))));
 	}
 
-	@Inject(method = "getAbsoluteCoordinates", at = @At("RETURN"), cancellable = true)
+	@Inject(method = "absoluteCoordinates", at = @At("RETURN"), cancellable = true)
 	private void vanadium$cubePoint(CallbackInfoReturnable<Collection<TextCoordinates>> cir) {
 		SeamLayout layout = SeamClient.layout;
 		HitResult hit = Minecraft.getInstance().hitResult;

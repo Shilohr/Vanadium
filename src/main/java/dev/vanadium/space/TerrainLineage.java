@@ -24,6 +24,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
@@ -219,6 +221,13 @@ public final class TerrainLineage implements AutoCloseable {
 	}
 
 	synchronized boolean hasAncestors(String id) { return remeshes.containsKey(id); }
+
+	/** A missing source start is reconstructed while the caller owns the lineage monitor. */
+	public static final class OriginalStructureChunk extends ProtoChunk {
+		OriginalStructureChunk(ChunkPos pos, ServerLevel level) {
+			super(pos, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
+		}
+	}
 
 	/** Immutable procedural history for orbital estimates. Never read a region, allocate a bank or request a chunk. */
 	public record SurfaceEstimate(BodyDefinition body, Remesh mesh, List<SurfaceEstimate> parents) {

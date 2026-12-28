@@ -94,7 +94,7 @@ public final class CelestialWorld {
 	public static void registerCommands() {
 		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) ->
 			dispatcher.register(net.minecraft.commands.Commands.literal("celestial")
-				.requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.Commands.LEVEL_GAMEMASTERS))
+				.requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS))
 				.executes(command -> {
 					var system = of(command.getSource().getLevel());
 					if (system == null) return 0;
@@ -116,14 +116,14 @@ public final class CelestialWorld {
 				})
 				.then(net.minecraft.commands.Commands.literal("moon").executes(command -> MoonLanding.teleport(command.getSource())))
 				.then(net.minecraft.commands.Commands.literal("body").then(net.minecraft.commands.Commands.argument("id",
-					com.mojang.brigadier.arguments.StringArgumentType.word()).suggests((context1, builder) -> {
-						var world = SolarWorld.of(context1.getSource().getServer());
+					net.minecraft.commands.arguments.StringArgument.word()).suggests(net.minecraft.commands.suggestions.SuggestionProviders.serverOnly((server, input, builder) -> {
+						var world = SolarWorld.of(server);
 						if (world != null) for (var b : world.simulation().bodies()) if (b.definition.landable()) builder.suggest(b.id());
 						return builder.buildFuture();
-					}).executes(command -> MoonLanding.teleport(command.getSource(),
-						com.mojang.brigadier.arguments.StringArgumentType.getString(command, "id")))))
+					})).executes(command -> MoonLanding.teleport(command.getSource(),
+						net.minecraft.commands.arguments.StringArgument.getString(command, "id")))))
 				.then(net.minecraft.commands.Commands.literal("year").then(net.minecraft.commands.Commands.argument("days",
-					com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(32, 1000000)).executes(command -> {
+					net.minecraft.commands.arguments.DoubleArgument.doubleArg(32, 1000000)).executes(command -> {
 						MinecraftServer server = command.getSource().getServer();
 						if (of(server.overworld()) == null) return 0;
 						if (of(server.overworld()) instanceof DynamicCelestialSystem) {
@@ -131,7 +131,7 @@ public final class CelestialWorld {
 							return 0;
 						}
 						CelestialSettings settings = CelestialSettings.of(server.overworld());
-						settings.setYearDays(com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(command, "days"));
+						settings.setYearDays(net.minecraft.commands.arguments.DoubleArgument.getDouble(command, "days"));
 						SYSTEMS.put(server, settings.system);
 						for (var player : server.getPlayerList().getPlayers()) {
 							net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, payload(settings.system));

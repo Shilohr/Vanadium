@@ -463,9 +463,9 @@ public final class SeamLayout {
 		// Only the part past the core is scaled. The local time follows the direction of that part (see CubeTime.surfaceNormal),
 		// so the owner position has the local time of the position, and no edge of a face lies between them.
 		double inner = Math.max(1, this.radius - EDGE_BLEND);
-		double cx = Mth.clamp(p.x, -inner, inner);
-		double cy = Mth.clamp(p.y, -inner, inner);
-		double cz = Mth.clamp(p.z, -inner, inner);
+		double cx = Math.clamp(p.x, -inner, inner);
+		double cy = Math.clamp(p.y, -inner, inner);
+		double cz = Math.clamp(p.z, -inner, inner);
 		double ex = p.x - cx;
 		double ey = p.y - cy;
 		double ez = p.z - cz;

@@ -13,7 +13,6 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -82,7 +81,7 @@ final class CubeSettingsScreen extends Screen {
 
 			@Override
 			protected void applyValue() {
-				this.current = Mth.clamp(min + (int) Math.round(this.value * (max - min)), min, max);
+				this.current = Math.clamp(min + (int) Math.round(this.value * (max - min)), min, max);
 				onChange.accept(this.current);
 			}
 		};

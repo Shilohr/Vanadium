@@ -8,7 +8,7 @@ import dev.vanadium.worldgen.structure.StructureMargins;
 import dev.vanadium.worldgen.structure.WholeRooms;
 import net.minecraft.core.Holder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -115,10 +115,10 @@ public abstract class StructureMixin {
 	 * generate. A mineshaft is lifted into its wedge.
 	 */
 	@WrapMethod(method = "generate")
-	private StructureStart vanadium$startFits(
-		Holder<Structure> selected, ResourceKey<Level> dimension, RegistryAccess registryAccess, ChunkGenerator chunkGenerator,
+	private @Nullable StructureStart vanadium$startFits(
+		Holder<Structure> selected, ResourceKey<Level> dimension, HolderGetter.Provider registryAccess, ChunkGenerator chunkGenerator,
 		BiomeSource biomeSource, Climate.Sampler climateSampler, RandomState randomState, StructureTemplateManager templates, long seed,
-		ChunkPos chunk, int references, LevelHeightAccessor heightAccessor, Predicate<Holder<Biome>> validBiome, Operation<StructureStart> original
+		ChunkPos chunk, LevelHeightAccessor heightAccessor, Predicate<Holder<Biome>> validBiome, Operation<StructureStart> original
 	) {
 		SeamLayout layout = SeamLayout.of(chunkGenerator);
 		if (layout != null && layout.nether && selected.is(BuiltinStructures.BASTION_REMNANT)) {
@@ -126,8 +126,8 @@ public abstract class StructureMixin {
 			validBiome = biome -> true;
 		}
 		StructureStart start = original.call(
-			selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, chunk, references, heightAccessor, validBiome);
-		if (!start.isValid() || layout == null) {
+			selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, chunk, heightAccessor, validBiome);
+		if (start == null || layout == null) {
 			return start;
 		}
 		boolean jigsaw = !layout.nether && selected.value().type() == StructureType.JIGSAW && !selected.is(BuiltinStructures.ANCIENT_CITY);
@@ -154,12 +154,12 @@ public abstract class StructureMixin {
 						continue;
 					}
 					StructureStart retry = original.call(
-						selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
-					if (retry.isValid()) {
-						return new StructureStart(selected.value(), chunk, references, new PiecesContainer(WholeRooms.offEdge(layout, retry).getPieces()));
+						selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, heightAccessor, validBiome);
+					if (retry != null) {
+						return new StructureStart(selected.value(), chunk, 0, new PiecesContainer(WholeRooms.offEdge(layout, retry).getPieces()));
 					}
 				}
-				return StructureStart.INVALID_START;
+				return null;
 			}
 		}
 		StructureStart settled = StructureMargins.settle(layout, selected, start);
@@ -175,19 +175,19 @@ public abstract class StructureMixin {
 			for (int tries = 1; tries <= FORTRESS_TRIES; tries++) {
 				ChunkPos other = new ChunkPos(chunk.x() + tries, chunk.z());
 				StructureStart retry = original.call(
-					selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, other, references, heightAccessor, validBiome);
-				if (!retry.isValid()) {
+					selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, other, heightAccessor, validBiome);
+				if (retry == null) {
 					continue;
 				}
 				retry.getPieces().forEach(piece -> piece.move(-16 * (other.x() - chunk.x()), 0, 0));
-				StructureStart moved = new StructureStart(selected.value(), chunk, references, new PiecesContainer(retry.getPieces()));
+				StructureStart moved = new StructureStart(selected.value(), chunk, 0, new PiecesContainer(retry.getPieces()));
 				if (StructureMargins.settle(layout, selected, moved) != null) {
 					return moved;
 				}
 			}
 		}
 		if (StructureMargins.of(selected) == StructureMargins.NONE) {
-			return StructureStart.INVALID_START;
+			return null;
 		}
 		BoundingBox box = start.getBoundingBox();
 		for (int steps = 1; steps <= StructureMargins.MAX_INWARD; steps++) {
@@ -196,13 +196,13 @@ public abstract class StructureMixin {
 				break;
 			}
 			StructureStart retry = original.call(
-				selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
-			StructureStart settledRetry = retry.isValid() ? StructureMargins.settle(layout, selected, retry) : null;
+				selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, heightAccessor, validBiome);
+			StructureStart settledRetry = retry != null ? StructureMargins.settle(layout, selected, retry) : null;
 			if (settledRetry != null) {
 				// The start stays in the chunk of its placement, which is where vanilla looks for it.
-				return new StructureStart(selected.value(), chunk, references, new PiecesContainer(settledRetry.getPieces()));
+				return new StructureStart(selected.value(), chunk, 0, new PiecesContainer(settledRetry.getPieces()));
 			}
 		}
-		return StructureStart.INVALID_START;
+		return null;
 	}
 }

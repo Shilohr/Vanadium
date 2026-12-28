@@ -44,7 +44,7 @@ public abstract class StructureStartMixin implements StartClip {
 	private @Nullable BoundingBox vanadium$clip;
 
 	/** Vanilla rebuilds a monument's generator piece from its seed. An inherited monument already has exact geometry. */
-	@WrapOperation(method = "loadStaticStart", at = @At(value = "INVOKE", target =
+	@WrapOperation(method = "load", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/world/level/levelgen/structure/structures/OceanMonumentStructure;regeneratePiecesAfterLoad(Lnet/minecraft/world/level/ChunkPos;JLnet/minecraft/world/level/levelgen/structure/pieces/PiecesContainer;)Lnet/minecraft/world/level/levelgen/structure/pieces/PiecesContainer;"))
 	private static PiecesContainer vanadium$keepInheritedMonument(ChunkPos pos, long seed, PiecesContainer pieces,
 			Operation<PiecesContainer> original) {
@@ -116,7 +116,7 @@ public abstract class StructureStartMixin implements StartClip {
 		return tag;
 	}
 
-	@ModifyReturnValue(method = "loadStaticStart", at = @At("RETURN"))
+	@ModifyReturnValue(method = "load", at = @At("RETURN"))
 	private static @Nullable StructureStart vanadium$loadClip(
 		@Nullable StructureStart start, StructurePieceSerializationContext context, CompoundTag tag, long seed
 	) {
